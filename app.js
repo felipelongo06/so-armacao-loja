@@ -119,6 +119,8 @@
   // ---------------------------------------------------------------------------
   function track(nome, params) {
     var ev = Object.assign({ event: nome }, params || {});
+    // Medição própria (medida.js): todo evento vai também pro nosso banco.
+    try { if (window.saMedida) window.saMedida.evento(nome, params); } catch (e) {}
     (window.dataLayer = window.dataLayer || []).push(ev);
     try {
       var gtag = window.gtag, fbq = window.fbq;
@@ -943,6 +945,7 @@
           return '<li><span><b>' + h(o.titulo) + '</b>' + (o.prazo ? ' · ' + h(o.prazo) : '') + '</span><span class="frete-lista-preco">' + (o.preco === 0 ? 'grátis' : h(fmt(o.preco))) + '</span></li>';
         }).join('') + '</ul><p class="frete-nota">Para ' + h(cep) + '. O frete é um só pro pedido inteiro.</p>';
         if (window.clarity) try { window.clarity('event', 'frete_produto'); } catch (e) {}
+        if (window.saMedida) window.saMedida.evento('frete_produto', { valor: opcoes[0] && opcoes[0].preco });
       })
       .catch(function (e) {
         if (seq !== freteProdutoSeq || !document.getElementById('frete-produto-res')) return;
@@ -1563,7 +1566,7 @@
         salvar_cartao: logado && f.metodo === 'CREDIT_CARD' && f.salvar_cartao !== false,
         frete: estado.freteOpcao,
         cupom: estado.cupom || undefined,
-        tracking: { ga_client_id: gaClientId(), ga_session_id: gaSessionId(), ads: cliqueAds(), fbp: cookie('_fbp'), fbc: cookie('_fbc'), source_url: location.href }
+        tracking: { ga_client_id: gaClientId(), ga_session_id: gaSessionId(), ads: cliqueAds(), fbp: cookie('_fbp'), fbc: cookie('_fbc'), source_url: location.href, nav: window.saMedida && window.saMedida.ids() || undefined }
       };
       // Checkout passa pela função da própria loja (anti-robô BotID), que repassa pro backend.
       (logado ? tokenConta().catch(function () { return null; }) : Promise.resolve(null))
@@ -2484,7 +2487,10 @@
   // ---------------------------------------------------------------------------
   // Clarity: toque em "Fechar pedido" (botão do resumo ou barra fixa do carrinho).
   document.addEventListener('click', function (e) {
-    if (window.clarity && e.target.closest && e.target.closest('[data-fechar-pedido]')) window.clarity('event', 'fechar_pedido');
+    if (e.target.closest && e.target.closest('[data-fechar-pedido]')) {
+      if (window.clarity) window.clarity('event', 'fechar_pedido');
+      if (window.saMedida) window.saMedida.evento('fechar_pedido');
+    }
   }, true);
   // Confirma pra equipe que o ?interno=1 (boot.js) pegou neste aparelho.
   (function () {

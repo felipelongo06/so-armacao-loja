@@ -119,6 +119,9 @@
   // ---------------------------------------------------------------------------
   function track(nome, params) {
     var ev = Object.assign({ event: nome }, params || {});
+    // Medição própria (medida.js): todo evento vai também pro nosso banco.
+    try { if (window.saMedida) window.saMedida.evento(nome, params); } catch (e) {}
+    if (nome === 'add_to_cart') setTimeout(function () { try { armarPesquisaLente(); } catch (e) {} }, 0);
     (window.dataLayer = window.dataLayer || []).push(ev);
     try {
       var gtag = window.gtag, fbq = window.fbq;
@@ -192,6 +195,7 @@
     estado.timers.forEach(function (t) { clearInterval(t); clearTimeout(t); });
     estado.timers = [];
     if (typeof lupaFechar === 'function') lupaFechar();
+    if (document.getElementById('pesquisa-lente')) fecharPesquisaLente();   // voltou/trocou de página com a pesquisa aberta
   }
 
   // ---------------------------------------------------------------------------
@@ -433,6 +437,100 @@
     el.classList.remove('aberto');
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
   }
+  // Pesquisa "armação × armação + lente" (teste da hipótese: a pessoa desiste ao perceber
+  // que vendemos só a armação). Só pra quem JÁ TEM item no carrinho e só NA SAÍDA:
+  //  - computador: o mouse sai pela parte de cima da janela (rumo à aba/fechar/endereço);
+  //  - qualquer aparelho: o "voltar" do navegador (no celular é o jeito de sair). Uma entrada
+  //    extra no histórico segura o 1º voltar e mostra a pesquisa no lugar de sair.
+  // Fechar a aba direto não dá aviso nenhum ao site (nenhum navegador deixa mostrar nada).
+  // Fora do checkout/Pix/conta. Uma vez por visitante. Os 2 botões são a resposta; tocou, grava e fecha.
+  // Grava na medição própria (pesquisa_vista / pesquisa_resposta / pesquisa_fechada),
+  // no GA4 (evento pesquisa_lente) e no Clarity (tag pesquisa_lente, pra filtrar gravações).
+  // ?pesquisa=1 ignora o "já viu" (pra testar). ativo: false desliga.
+  var PESQUISA_LENTE = { ativo: true, id: 'lente-v1', arte: '/pesquisa-lente.webp' };
+  var saidaPesquisa = { armada: false, url: '', desde: 0 };
+  function pesquisaEvento(nome, resposta, gatilho) {
+    var p = { pesquisa: PESQUISA_LENTE.id };
+    if (resposta) p.resposta = resposta;
+    if (gatilho) p.gatilho = gatilho;
+    track(nome, p);
+    try {
+      if (window.gtag) window.gtag('event', 'pesquisa_lente', { etapa: nome.replace('pesquisa_', ''), resposta: resposta || '' });
+      if (window.clarity) { window.clarity('event', nome); if (resposta) window.clarity('set', 'pesquisa_lente', resposta); }
+    } catch (e) {}
+  }
+  function pesquisaForcada() { return /[?&]pesquisa=1(&|$)/.test(location.search) || sessionStorage.getItem('sa_pesquisa_teste') === '1'; }
+  function pesquisaElegivel() {
+    if (!PESQUISA_LENTE.ativo || !estado.carrinho.length) return false;
+    if (/^\/(checkout|pix|confirmacao|pedido|conta|entrar|admin)/.test(location.pathname)) return false;
+    if (document.getElementById('pesquisa-lente') || document.getElementById('popup-1a')) return false;
+    return pesquisaForcada() || !ler('sa_pesquisa_lente', null);
+  }
+  // Chamada a cada página e depois de adicionar ao carrinho.
+  function armarPesquisaLente() {
+    try { if (/[?&]pesquisa=1(&|$)/.test(location.search)) sessionStorage.setItem('sa_pesquisa_teste', '1'); } catch (e) {}
+    saidaPesquisa.desde = Date.now();
+    if (!pesquisaElegivel()) return;
+    new Image().src = PESQUISA_LENTE.arte;   // baixa a arte antes
+    if (!(history.state && history.state.saGuarda)) {
+      history.pushState({ saGuarda: 1 }, '', location.href);
+    }
+    saidaPesquisa.armada = true;
+    saidaPesquisa.url = location.href;
+  }
+  // Voltar a partir da entrada extra: mesma página, então o roteador não precisa fazer nada.
+  window.addEventListener('popstate', function (e) {
+    if (!saidaPesquisa.armada || (e.state && e.state.saGuarda) || location.href !== saidaPesquisa.url) return;
+    saidaPesquisa.armada = false;
+    e.stopImmediatePropagation();
+    if (pesquisaElegivel()) abrirPesquisaLente('voltar');
+  });
+  // Computador: mouse saindo pela borda de cima.
+  document.addEventListener('mouseout', function (e) {
+    if (e.relatedTarget || e.clientY > 0 || Date.now() - saidaPesquisa.desde < 1500) return;
+    if (!window.matchMedia || !window.matchMedia('(pointer: fine)').matches) return;
+    if (pesquisaElegivel()) abrirPesquisaLente('saida_mouse');
+  });
+  function abrirPesquisaLente(gatilho) {
+    if (!pesquisaElegivel()) return;
+    gravar('sa_pesquisa_lente', { id: PESQUISA_LENTE.id, em: Date.now() });
+    var el = document.createElement('div');
+    el.id = 'pesquisa-lente';
+    el.className = 'popup-1a pesquisa-lente';
+    el.innerHTML = '<div class="popup-1a-caixa pesquisa-caixa" role="dialog" aria-modal="true" aria-labelledby="pesquisa-titulo">' +
+      '<button type="button" class="popup-1a-fechar pesquisa-fechar" data-action="pesquisa-fechar" aria-label="Fechar sem responder">×</button>' +
+      '<div class="pesquisa-arte">' +
+        '<img src="' + PESQUISA_LENTE.arte + '" alt="" width="1600" height="400">' +
+        '<h2 class="sr-only" id="pesquisa-titulo">Uma pergunta rápida: o que você está procurando hoje?</h2>' +
+        '<button type="button" class="pesquisa-op pesquisa-op-a" data-action="pesquisa-responder" data-resposta="so_armacao">Só armação</button>' +
+        '<button type="button" class="pesquisa-op pesquisa-op-b" data-action="pesquisa-responder" data-resposta="armacao_lente">Armação + lente</button>' +
+      '</div>' +
+      // Celular: a arte (4:1) fica pequena demais pra ler e tocar; mesma copy e cores em HTML.
+      '<div class="pesquisa-cel">' +
+        '<p class="pesquisa-cel-marca">Só Armação</p>' +
+        '<div class="pesquisa-cel-corpo">' +
+          '<p class="pesquisa-cel-titulo"><span>Uma pergunta rápida</span></p>' +
+          '<p class="pesquisa-cel-texto">O que você está procurando hoje?</p>' +
+          '<button type="button" class="pesquisa-cel-btn" data-action="pesquisa-responder" data-resposta="so_armacao">Só armação</button>' +
+          '<button type="button" class="pesquisa-cel-btn laranja" data-action="pesquisa-responder" data-resposta="armacao_lente">Armação + lente</button>' +
+        '</div><div class="pesquisa-cel-faixa"></div>' +
+      '</div></div>';
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('aberto'); });
+    var cx = el.querySelector('.pesquisa-caixa'); if (cx) { cx.tabIndex = -1; cx.focus({ preventScroll: true }); }
+    pesquisaEvento('pesquisa_vista', null, gatilho);
+  }
+  function fecharPesquisaLente(resposta) {
+    var el = document.getElementById('pesquisa-lente');
+    if (!el || el.dataset.fechando) return;
+    el.dataset.fechando = '1';
+    if (resposta) {
+      gravar('sa_pesquisa_lente', { id: PESQUISA_LENTE.id, em: Date.now(), resposta: resposta });
+      pesquisaEvento('pesquisa_resposta', resposta);
+    } else pesquisaEvento('pesquisa_fechada');
+    el.classList.remove('aberto');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
+  }
   // Abaixo do total (carrinho e checkout): quanto o pedido fica na 1ª compra, antes
   // do CPF. O valor vem do servidor (resumo.previa_primeira), igual ao que será
   // cobrado depois de confirmado. `d` é a resposta inteira do /api/cotar.
@@ -491,6 +589,7 @@
   // Roteamento
   // ---------------------------------------------------------------------------
   function navegar(caminho, substituir) {
+    if (history.state && history.state.saGuarda) { substituir = true; saidaPesquisa.armada = false; }
     if (substituir) history.replaceState({}, '', caminho); else history.pushState({}, '', caminho);
     rotear();
   }
@@ -505,6 +604,7 @@
     Object.keys(obj).forEach(function (k) { if (obj[k]) u.searchParams.set(k, obj[k]); else u.searchParams.delete(k); });
     // Mudou filtro/ordem/busca: volta pra página 1 da vitrine.
     if (Object.keys(obj).some(function (k) { return k !== 'pagina'; })) u.searchParams.delete('pagina');
+    if (history.state && history.state.saGuarda) { empilhar = false; saidaPesquisa.armada = false; }
     history[empilhar ? 'pushState' : 'replaceState']({}, '', u.pathname + (u.search || ''));
   }
   var rotas = [
@@ -550,7 +650,7 @@
     var precisaCatalogo = rota.nav !== 'ajuda' || !estado.catalogo;
     if (precisaCatalogo && !estado.catalogo) {
       if (!ssr) app.innerHTML = '<div class="carregando"><span class="spinner"></span> Carregando o catálogo…</div>';
-      carregarCatalogo().then(function () { rota.view(m); track('page_view', { page: rota.nav }); renovarSeVelho(); agendarPopup1a(rota.nav); }).catch(function (e) {
+      carregarCatalogo().then(function () { rota.view(m); track('page_view', { page: rota.nav }); renovarSeVelho(); agendarPopup1a(rota.nav); armarPesquisaLente(); }).catch(function (e) {
         console.error(e);
         if (ssr) return; // fica o conteúdo do servidor
         app.innerHTML = '<div class="container institucional"><h1 class="display">Catálogo indisponível</h1><p>Não conseguimos carregar os modelos agora. <button class="link" data-action="recarregar">Tentar de novo</button></p></div>';
@@ -560,6 +660,7 @@
     rota.view(m);
     track('page_view', { page: rota.nav });
     renovarSeVelho();
+    armarPesquisaLente();
   }
   // renova o catálogo em silêncio se estiver velho
   function renovarSeVelho() {
@@ -943,6 +1044,7 @@
           return '<li><span><b>' + h(o.titulo) + '</b>' + (o.prazo ? ' · ' + h(o.prazo) : '') + '</span><span class="frete-lista-preco">' + (o.preco === 0 ? 'grátis' : h(fmt(o.preco))) + '</span></li>';
         }).join('') + '</ul><p class="frete-nota">Para ' + h(cep) + '. O frete é um só pro pedido inteiro.</p>';
         if (window.clarity) try { window.clarity('event', 'frete_produto'); } catch (e) {}
+        if (window.saMedida) window.saMedida.evento('frete_produto', { valor: opcoes[0] && opcoes[0].preco });
       })
       .catch(function (e) {
         if (seq !== freteProdutoSeq || !document.getElementById('frete-produto-res')) return;
@@ -1563,7 +1665,7 @@
         salvar_cartao: logado && f.metodo === 'CREDIT_CARD' && f.salvar_cartao !== false,
         frete: estado.freteOpcao,
         cupom: estado.cupom || undefined,
-        tracking: { ga_client_id: gaClientId(), ga_session_id: gaSessionId(), ads: cliqueAds(), fbp: cookie('_fbp'), fbc: cookie('_fbc'), source_url: location.href }
+        tracking: { ga_client_id: gaClientId(), ga_session_id: gaSessionId(), ads: cliqueAds(), fbp: cookie('_fbp'), fbc: cookie('_fbc'), source_url: location.href, nav: window.saMedida && window.saMedida.ids() || undefined }
       };
       // Checkout passa pela função da própria loja (anti-robô BotID), que repassa pro backend.
       (logado ? tokenConta().catch(function () { return null; }) : Promise.resolve(null))
@@ -2484,7 +2586,10 @@
   // ---------------------------------------------------------------------------
   // Clarity: toque em "Fechar pedido" (botão do resumo ou barra fixa do carrinho).
   document.addEventListener('click', function (e) {
-    if (window.clarity && e.target.closest && e.target.closest('[data-fechar-pedido]')) window.clarity('event', 'fechar_pedido');
+    if (e.target.closest && e.target.closest('[data-fechar-pedido]')) {
+      if (window.clarity) window.clarity('event', 'fechar_pedido');
+      if (window.saMedida) window.saMedida.evento('fechar_pedido');
+    }
   }, true);
   // Confirma pra equipe que o ?interno=1 (boot.js) pegou neste aparelho.
   (function () {
@@ -2498,6 +2603,9 @@
   document.addEventListener('click', function (e) {
     // Aviso de 1ª compra: fecha no X, no botão ou clicando fora da caixa
     if (e.target.id === 'popup-1a' || e.target.closest('[data-action="fechar-1a"]')) { fecharPopup1a(); return; }
+    if (e.target.id === 'pesquisa-lente' || e.target.closest('[data-action="pesquisa-fechar"]')) { fecharPesquisaLente(); return; }
+    var op = e.target.closest('[data-action="pesquisa-responder"]');
+    if (op) { fecharPesquisaLente(op.getAttribute('data-resposta')); return; }
     var link = e.target.closest('a[data-link]');
     if (link && !e.metaKey && !e.ctrlKey && !e.shiftKey && link.origin === location.origin) {
       e.preventDefault();
@@ -2603,6 +2711,7 @@
   })();
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && document.getElementById('popup-1a')) { fecharPopup1a(); return; }
+    if (e.key === 'Escape' && document.getElementById('pesquisa-lente')) { fecharPesquisaLente(); return; }
     if (!lupa.aberta) return;
     if (e.key === 'Escape') lupaFechar();
     else if (e.key === 'ArrowRight') lupaMostrar(lupa.i + 1);

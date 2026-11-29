@@ -71,8 +71,15 @@ const ldFaq = (l2) => ({
 });
 
 let BASE = null;
+// Versão nos scripts e no CSS (?v=<commit>): o robô do Google guarda JS em cache por
+// semanas, ignorando o Cache-Control; sem versão ele renderizava com um app.js antigo
+// (que punha um 2º Product no JSON-LD sem hasMerchantReturnPolicy).
+const VERSAO = (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 8) || String(Date.now().toString(36));
 function base() {
-  if (!BASE) BASE = readFileSync(join(process.cwd(), 'app.html'), 'utf8');
+  if (!BASE) {
+    BASE = readFileSync(join(process.cwd(), 'app.html'), 'utf8')
+      .replace(/(src|href)="\/(boot\.js|conteudo\.js|medida\.js|app\.js|styles\.css)"/g, `$1="/$2?v=${VERSAO}"`);
+  }
   return BASE;
 }
 

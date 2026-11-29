@@ -1030,8 +1030,9 @@
     var esgotado = !(v.estoque > 0);
     var desc = limparDescricao(p.descricao);
     titulo(p.nome + (v.cor ? ' ' + v.cor : ''), desc.slice(0, 155));
-    jsonLd({ '@context': 'https://schema.org', '@type': 'Product', name: p.nome, sku: v.sku, brand: { '@type': 'Brand', name: p.marca || 'Só Armação' }, description: desc, image: imagens, color: v.cor,
-      offers: { '@type': 'Offer', url: CONFIG.site + (v.url || p.url), priceCurrency: 'BRL', price: v.preco, availability: esgotado ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock', itemCondition: 'https://schema.org/NewCondition' } });
+    // JSON-LD do produto: só o do servidor (api/pagina.js), completo (variações, troca,
+    // frete, avaliações). O Google sempre abre a página direto, então não montamos um
+    // Product aqui: um 2º Product incompleto gerava "hasMerchantReturnPolicy não encontrado".
     var med = p.medidas || {};
     var ficha = SA.fichaModelo(p, v);
     var relacionados = (estado.catalogo.produtos || []).filter(function (x) { return x.codigo !== p.codigo && x.formato === p.formato && x.estoque_total > 0; }).slice(0, 4);

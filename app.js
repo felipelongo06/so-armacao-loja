@@ -194,6 +194,7 @@
     estado.timers.forEach(function (t) { clearInterval(t); clearTimeout(t); });
     estado.timers = [];
     if (typeof lupaFechar === 'function') lupaFechar();
+    if (document.getElementById('pesquisa-lente')) fecharPesquisaLente();   // voltou/trocou de página com a pesquisa aberta
   }
 
   // ---------------------------------------------------------------------------
@@ -432,6 +433,71 @@
   function fecharPopup1a() {
     var el = document.getElementById('popup-1a');
     if (!el) return;
+    el.classList.remove('aberto');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
+  }
+  // Pesquisa "armação × armação + lente" no carrinho (teste da hipótese: a pessoa desiste
+  // ao perceber que vendemos só a armação). Abre uma vez por visitante, alguns segundos
+  // depois de abrir o carrinho. Os 2 botões da arte são a resposta; tocou, grava e fecha.
+  // Grava na medição própria (pesquisa_vista / pesquisa_resposta / pesquisa_fechada),
+  // no GA4 (evento pesquisa_lente) e no Clarity (tag pesquisa_lente, pra filtrar gravações).
+  // ?pesquisa=1 força abrir de novo (pra testar). ativo: false desliga.
+  var PESQUISA_LENTE = { ativo: true, id: 'lente-v1', arte: '/pesquisa-lente.webp', esperaMs: 5000 };
+  function pesquisaEvento(nome, resposta) {
+    var p = { pesquisa: PESQUISA_LENTE.id };
+    if (resposta) p.resposta = resposta;
+    track(nome, p);
+    try {
+      if (window.gtag) window.gtag('event', 'pesquisa_lente', { etapa: nome.replace('pesquisa_', ''), resposta: resposta || '' });
+      if (window.clarity) { window.clarity('event', nome); if (resposta) window.clarity('set', 'pesquisa_lente', resposta); }
+    } catch (e) {}
+  }
+  function agendarPesquisaLente() {
+    if (!PESQUISA_LENTE.ativo) return;
+    var forcar = /[?&]pesquisa=1(&|$)/.test(location.search);
+    if (!forcar && ler('sa_pesquisa_lente', null)) return;
+    new Image().src = PESQUISA_LENTE.arte;   // baixa a arte antes de abrir
+    estado.timers.push(setTimeout(function () { abrirPesquisaLente(forcar); }, forcar ? 800 : PESQUISA_LENTE.esperaMs));
+  }
+  function abrirPesquisaLente(forcar) {
+    if (!/^\/carrinho\/?$/.test(location.pathname) || !estado.carrinho.length) return;
+    if (document.getElementById('pesquisa-lente') || document.getElementById('popup-1a')) return;
+    if (!forcar && ler('sa_pesquisa_lente', null)) return;
+    gravar('sa_pesquisa_lente', { id: PESQUISA_LENTE.id, em: Date.now() });
+    var el = document.createElement('div');
+    el.id = 'pesquisa-lente';
+    el.className = 'popup-1a pesquisa-lente';
+    el.innerHTML = '<div class="popup-1a-caixa pesquisa-caixa" role="dialog" aria-modal="true" aria-labelledby="pesquisa-titulo">' +
+      '<button type="button" class="popup-1a-fechar pesquisa-fechar" data-action="pesquisa-fechar" aria-label="Fechar sem responder">×</button>' +
+      '<div class="pesquisa-arte">' +
+        '<img src="' + PESQUISA_LENTE.arte + '" alt="" width="1600" height="400">' +
+        '<h2 class="sr-only" id="pesquisa-titulo">Uma pergunta rápida: o que você está procurando hoje?</h2>' +
+        '<button type="button" class="pesquisa-op pesquisa-op-a" data-action="pesquisa-responder" data-resposta="so_armacao">Só armação</button>' +
+        '<button type="button" class="pesquisa-op pesquisa-op-b" data-action="pesquisa-responder" data-resposta="armacao_lente">Armação + lente</button>' +
+      '</div>' +
+      // Celular: a arte (4:1) fica pequena demais pra ler e tocar; mesma copy e cores em HTML.
+      '<div class="pesquisa-cel">' +
+        '<p class="pesquisa-cel-marca">Só Armação</p>' +
+        '<div class="pesquisa-cel-corpo">' +
+          '<p class="pesquisa-cel-titulo"><span>Uma pergunta rápida</span></p>' +
+          '<p class="pesquisa-cel-texto">O que você está procurando hoje?</p>' +
+          '<button type="button" class="pesquisa-cel-btn" data-action="pesquisa-responder" data-resposta="so_armacao">Só armação</button>' +
+          '<button type="button" class="pesquisa-cel-btn laranja" data-action="pesquisa-responder" data-resposta="armacao_lente">Armação + lente</button>' +
+        '</div><div class="pesquisa-cel-faixa"></div>' +
+      '</div></div>';
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('aberto'); });
+    var cx = el.querySelector('.pesquisa-caixa'); if (cx) { cx.tabIndex = -1; cx.focus({ preventScroll: true }); }
+    pesquisaEvento('pesquisa_vista');
+  }
+  function fecharPesquisaLente(resposta) {
+    var el = document.getElementById('pesquisa-lente');
+    if (!el || el.dataset.fechando) return;
+    el.dataset.fechando = '1';
+    if (resposta) {
+      gravar('sa_pesquisa_lente', { id: PESQUISA_LENTE.id, em: Date.now(), resposta: resposta });
+      pesquisaEvento('pesquisa_resposta', resposta);
+    } else pesquisaEvento('pesquisa_fechada');
     el.classList.remove('aberto');
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
   }
@@ -1346,6 +1412,7 @@
       app.innerHTML = '<div class="container confirmacao"><h1 class="display">Seu carrinho está vazio.</h1><p>Escolha uma armação: todos os óculos estão com ' + pctDesconto() + '% OFF.</p><a class="btn btn-laranja" href="/modelos" data-link>Ver modelos</a></div>';
       return;
     }
+    agendarPesquisaLente();
     function render(resumo, erro, carregando) {
       var itens = resumo ? resumo.itens : estado.carrinho.map(function (i) { return { sku: i.sku, nome: i.nome + (i.cor ? ' — ' + i.cor : ''), qty: i.qty, preco: i.preco, total: i.preco * i.qty, imagem: i.imagem }; });
       var unidades = resumo ? resumo.unidades : unidadesCarrinho();
@@ -2504,6 +2571,9 @@
   document.addEventListener('click', function (e) {
     // Aviso de 1ª compra: fecha no X, no botão ou clicando fora da caixa
     if (e.target.id === 'popup-1a' || e.target.closest('[data-action="fechar-1a"]')) { fecharPopup1a(); return; }
+    if (e.target.id === 'pesquisa-lente' || e.target.closest('[data-action="pesquisa-fechar"]')) { fecharPesquisaLente(); return; }
+    var op = e.target.closest('[data-action="pesquisa-responder"]');
+    if (op) { fecharPesquisaLente(op.getAttribute('data-resposta')); return; }
     var link = e.target.closest('a[data-link]');
     if (link && !e.metaKey && !e.ctrlKey && !e.shiftKey && link.origin === location.origin) {
       e.preventDefault();
@@ -2609,6 +2679,7 @@
   })();
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && document.getElementById('popup-1a')) { fecharPopup1a(); return; }
+    if (e.key === 'Escape' && document.getElementById('pesquisa-lente')) { fecharPesquisaLente(); return; }
     if (!lupa.aberta) return;
     if (e.key === 'Escape') lupaFechar();
     else if (e.key === 'ArrowRight') lupaMostrar(lupa.i + 1);

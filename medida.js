@@ -200,7 +200,7 @@
   });
 
   // ---------------------------------------------------------------- API pro app.js
-  var CHAVES = { value: 1, items: 1, page: 1, payment_type: 1, shipping_tier: 1, method: 1, reason: 1, promotion_name: 1, creative_name: 1, filtro: 1, tipo: 1, valor: 1, rolagem: 1, pagina: 1, origem: 1, pesquisa: 1, resposta: 1 };
+  var CHAVES = { value: 1, items: 1, page: 1, payment_type: 1, shipping_tier: 1, method: 1, reason: 1, promotion_name: 1, creative_name: 1, filtro: 1, tipo: 1, valor: 1, rolagem: 1, pagina: 1, origem: 1, pesquisa: 1, resposta: 1, gatilho: 1 };
   function limpar(params) {
     if (!params || typeof params !== 'object') return undefined;
     var out = {}, tem = false;

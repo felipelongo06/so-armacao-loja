@@ -121,6 +121,7 @@
     var ev = Object.assign({ event: nome }, params || {});
     // Medição própria (medida.js): todo evento vai também pro nosso banco.
     try { if (window.saMedida) window.saMedida.evento(nome, params); } catch (e) {}
+    if (nome === 'add_to_cart') setTimeout(function () { try { armarPesquisaLente(); } catch (e) {} }, 0);
     (window.dataLayer = window.dataLayer || []).push(ev);
     try {
       var gtag = window.gtag, fbq = window.fbq;
@@ -436,33 +437,62 @@
     el.classList.remove('aberto');
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
   }
-  // Pesquisa "armação × armação + lente" no carrinho (teste da hipótese: a pessoa desiste
-  // ao perceber que vendemos só a armação). Abre uma vez por visitante, alguns segundos
-  // depois de abrir o carrinho. Os 2 botões da arte são a resposta; tocou, grava e fecha.
+  // Pesquisa "armação × armação + lente" (teste da hipótese: a pessoa desiste ao perceber
+  // que vendemos só a armação). Só pra quem JÁ TEM item no carrinho e só NA SAÍDA:
+  //  - computador: o mouse sai pela parte de cima da janela (rumo à aba/fechar/endereço);
+  //  - qualquer aparelho: o "voltar" do navegador (no celular é o jeito de sair). Uma entrada
+  //    extra no histórico segura o 1º voltar e mostra a pesquisa no lugar de sair.
+  // Fechar a aba direto não dá aviso nenhum ao site (nenhum navegador deixa mostrar nada).
+  // Fora do checkout/Pix/conta. Uma vez por visitante. Os 2 botões são a resposta; tocou, grava e fecha.
   // Grava na medição própria (pesquisa_vista / pesquisa_resposta / pesquisa_fechada),
   // no GA4 (evento pesquisa_lente) e no Clarity (tag pesquisa_lente, pra filtrar gravações).
-  // ?pesquisa=1 força abrir de novo (pra testar). ativo: false desliga.
-  var PESQUISA_LENTE = { ativo: true, id: 'lente-v1', arte: '/pesquisa-lente.webp', esperaMs: 5000 };
-  function pesquisaEvento(nome, resposta) {
+  // ?pesquisa=1 ignora o "já viu" (pra testar). ativo: false desliga.
+  var PESQUISA_LENTE = { ativo: true, id: 'lente-v1', arte: '/pesquisa-lente.webp' };
+  var saidaPesquisa = { armada: false, url: '', desde: 0 };
+  function pesquisaEvento(nome, resposta, gatilho) {
     var p = { pesquisa: PESQUISA_LENTE.id };
     if (resposta) p.resposta = resposta;
+    if (gatilho) p.gatilho = gatilho;
     track(nome, p);
     try {
       if (window.gtag) window.gtag('event', 'pesquisa_lente', { etapa: nome.replace('pesquisa_', ''), resposta: resposta || '' });
       if (window.clarity) { window.clarity('event', nome); if (resposta) window.clarity('set', 'pesquisa_lente', resposta); }
     } catch (e) {}
   }
-  function agendarPesquisaLente() {
-    if (!PESQUISA_LENTE.ativo) return;
-    var forcar = /[?&]pesquisa=1(&|$)/.test(location.search);
-    if (!forcar && ler('sa_pesquisa_lente', null)) return;
-    new Image().src = PESQUISA_LENTE.arte;   // baixa a arte antes de abrir
-    estado.timers.push(setTimeout(function () { abrirPesquisaLente(forcar); }, forcar ? 800 : PESQUISA_LENTE.esperaMs));
+  function pesquisaForcada() { return /[?&]pesquisa=1(&|$)/.test(location.search) || sessionStorage.getItem('sa_pesquisa_teste') === '1'; }
+  function pesquisaElegivel() {
+    if (!PESQUISA_LENTE.ativo || !estado.carrinho.length) return false;
+    if (/^\/(checkout|pix|confirmacao|pedido|conta|entrar|admin)/.test(location.pathname)) return false;
+    if (document.getElementById('pesquisa-lente') || document.getElementById('popup-1a')) return false;
+    return pesquisaForcada() || !ler('sa_pesquisa_lente', null);
   }
-  function abrirPesquisaLente(forcar) {
-    if (!/^\/carrinho\/?$/.test(location.pathname) || !estado.carrinho.length) return;
-    if (document.getElementById('pesquisa-lente') || document.getElementById('popup-1a')) return;
-    if (!forcar && ler('sa_pesquisa_lente', null)) return;
+  // Chamada a cada página e depois de adicionar ao carrinho.
+  function armarPesquisaLente() {
+    try { if (/[?&]pesquisa=1(&|$)/.test(location.search)) sessionStorage.setItem('sa_pesquisa_teste', '1'); } catch (e) {}
+    saidaPesquisa.desde = Date.now();
+    if (!pesquisaElegivel()) return;
+    new Image().src = PESQUISA_LENTE.arte;   // baixa a arte antes
+    if (!(history.state && history.state.saGuarda)) {
+      history.pushState({ saGuarda: 1 }, '', location.href);
+    }
+    saidaPesquisa.armada = true;
+    saidaPesquisa.url = location.href;
+  }
+  // Voltar a partir da entrada extra: mesma página, então o roteador não precisa fazer nada.
+  window.addEventListener('popstate', function (e) {
+    if (!saidaPesquisa.armada || (e.state && e.state.saGuarda) || location.href !== saidaPesquisa.url) return;
+    saidaPesquisa.armada = false;
+    e.stopImmediatePropagation();
+    if (pesquisaElegivel()) abrirPesquisaLente('voltar');
+  });
+  // Computador: mouse saindo pela borda de cima.
+  document.addEventListener('mouseout', function (e) {
+    if (e.relatedTarget || e.clientY > 0 || Date.now() - saidaPesquisa.desde < 1500) return;
+    if (!window.matchMedia || !window.matchMedia('(pointer: fine)').matches) return;
+    if (pesquisaElegivel()) abrirPesquisaLente('saida_mouse');
+  });
+  function abrirPesquisaLente(gatilho) {
+    if (!pesquisaElegivel()) return;
     gravar('sa_pesquisa_lente', { id: PESQUISA_LENTE.id, em: Date.now() });
     var el = document.createElement('div');
     el.id = 'pesquisa-lente';
@@ -488,7 +518,7 @@
     document.body.appendChild(el);
     requestAnimationFrame(function () { el.classList.add('aberto'); });
     var cx = el.querySelector('.pesquisa-caixa'); if (cx) { cx.tabIndex = -1; cx.focus({ preventScroll: true }); }
-    pesquisaEvento('pesquisa_vista');
+    pesquisaEvento('pesquisa_vista', null, gatilho);
   }
   function fecharPesquisaLente(resposta) {
     var el = document.getElementById('pesquisa-lente');
@@ -559,6 +589,7 @@
   // Roteamento
   // ---------------------------------------------------------------------------
   function navegar(caminho, substituir) {
+    if (history.state && history.state.saGuarda) { substituir = true; saidaPesquisa.armada = false; }
     if (substituir) history.replaceState({}, '', caminho); else history.pushState({}, '', caminho);
     rotear();
   }
@@ -573,6 +604,7 @@
     Object.keys(obj).forEach(function (k) { if (obj[k]) u.searchParams.set(k, obj[k]); else u.searchParams.delete(k); });
     // Mudou filtro/ordem/busca: volta pra página 1 da vitrine.
     if (Object.keys(obj).some(function (k) { return k !== 'pagina'; })) u.searchParams.delete('pagina');
+    if (history.state && history.state.saGuarda) { empilhar = false; saidaPesquisa.armada = false; }
     history[empilhar ? 'pushState' : 'replaceState']({}, '', u.pathname + (u.search || ''));
   }
   var rotas = [
@@ -618,7 +650,7 @@
     var precisaCatalogo = rota.nav !== 'ajuda' || !estado.catalogo;
     if (precisaCatalogo && !estado.catalogo) {
       if (!ssr) app.innerHTML = '<div class="carregando"><span class="spinner"></span> Carregando o catálogo…</div>';
-      carregarCatalogo().then(function () { rota.view(m); track('page_view', { page: rota.nav }); renovarSeVelho(); agendarPopup1a(rota.nav); }).catch(function (e) {
+      carregarCatalogo().then(function () { rota.view(m); track('page_view', { page: rota.nav }); renovarSeVelho(); agendarPopup1a(rota.nav); armarPesquisaLente(); }).catch(function (e) {
         console.error(e);
         if (ssr) return; // fica o conteúdo do servidor
         app.innerHTML = '<div class="container institucional"><h1 class="display">Catálogo indisponível</h1><p>Não conseguimos carregar os modelos agora. <button class="link" data-action="recarregar">Tentar de novo</button></p></div>';
@@ -628,6 +660,7 @@
     rota.view(m);
     track('page_view', { page: rota.nav });
     renovarSeVelho();
+    armarPesquisaLente();
   }
   // renova o catálogo em silêncio se estiver velho
   function renovarSeVelho() {
@@ -1412,7 +1445,6 @@
       app.innerHTML = '<div class="container confirmacao"><h1 class="display">Seu carrinho está vazio.</h1><p>Escolha uma armação: todos os óculos estão com ' + pctDesconto() + '% OFF.</p><a class="btn btn-laranja" href="/modelos" data-link>Ver modelos</a></div>';
       return;
     }
-    agendarPesquisaLente();
     function render(resumo, erro, carregando) {
       var itens = resumo ? resumo.itens : estado.carrinho.map(function (i) { return { sku: i.sku, nome: i.nome + (i.cor ? ' — ' + i.cor : ''), qty: i.qty, preco: i.preco, total: i.preco * i.qty, imagem: i.imagem }; });
       var unidades = resumo ? resumo.unidades : unidadesCarrinho();

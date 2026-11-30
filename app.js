@@ -29,6 +29,10 @@
   // Utilidades
   // ---------------------------------------------------------------------------
   var app = document.getElementById('app');
+  // Página que o servidor já mandou pronta e indexável (sem meta robots): o JavaScript
+  // nunca põe "noindex" por cima dela. Em 27/11 o Google renderizou categorias e guias
+  // com um app.js antigo, que não conhecia essas rotas e marcava a página como noindex.
+  var ssrIndexavel = !!(app && app.hasAttribute('data-ssr') && !document.querySelector('meta[name="robots"]'));
   var toastEl = document.getElementById('toast');
   var brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   function fmt(v) { return brl.format(Number(v) || 0); }
@@ -82,16 +86,20 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove('visivel'); }, ms || 3200);
   }
-  function titulo(t, desc) {
-    document.title = t ? t + ' — Só Armação' : 'Só Armação — armações de grau a partir de ' + fmt(estado.precoMinimo || 49);
+  function titulo(t, desc, completo) {
+    document.title = completo ? t : t ? t + ' — Só Armação' : 'Só Armação — armações de grau a partir de ' + fmt(estado.precoMinimo || 49);
     var m = document.querySelector('meta[name="description"]');
     if (m && desc) m.setAttribute('content', desc);
     var c = document.querySelector('link[rel="canonical"]');
-    if (c) c.setAttribute('href', CONFIG.site + location.pathname);
+    // Produto sempre com barra no fim; o resto sem (igual ao sitemap e ao servidor).
+    var cam = location.pathname;
+    cam = /^\/p\/[^/]+$/.test(cam) ? cam + '/' : (cam.length > 1 && !/^\/p\//.test(cam) ? cam.replace(/\/+$/, '') : cam);
+    if (c) c.setAttribute('href', CONFIG.site + cam);
   }
   // "Não indexar" pro Google em páginas que não devem aparecer na busca (modelo que
   // não existe, carrinho/checkout). Endereço inventado nem chega aqui: a Vercel devolve 404.
   function naoIndexar(sim) {
+    if (sim && ssrIndexavel) return;
     var m = document.querySelector('meta[name="robots"]');
     if (sim && !m) { m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex'; document.head.appendChild(m); }
     else if (!sim && m) m.remove();
@@ -598,6 +606,7 @@
   // Roteamento
   // ---------------------------------------------------------------------------
   function navegar(caminho, substituir) {
+    ssrIndexavel = false; // saiu da página que veio do servidor
     if (history.state && history.state.saGuarda) { substituir = true; saidaPesquisa.armada = false; }
     if (substituir) history.replaceState({}, '', caminho); else history.pushState({}, '', caminho);
     rotear();
@@ -648,6 +657,8 @@
     for (var i = 0; i < rotas.length; i++) { m = caminho.match(rotas[i].re); if (m) { rota = rotas[i]; break; } }
     document.querySelectorAll('.nav a[data-nav]').forEach(function (a) { a.classList.toggle('ativo', !!rota && a.getAttribute('data-nav') === rota.nav); });
     jsonLd(null);
+    // Rota que este app.js não conhece, mas o servidor montou: fica o conteúdo do servidor.
+    if (!rota && ssrIndexavel && app.hasAttribute('data-ssr')) { app.removeAttribute('data-ssr'); ssrIndexavel = false; return; }
     naoIndexar(!rota || rota.nav === 'carrinho' || rota.nav === 'conta');
     document.body.setAttribute('data-tela', !rota ? '' : /^\/(checkout|pix)/.test(caminho) ? 'pagamento' : /^\/p\//.test(caminho) ? 'produto' : /^\/carrinho\/?$/.test(caminho) ? 'carrinho' : '');
     if (typeof waFecharPainel === 'function' && document.getElementById('wa-painel')) waFecharPainel();
@@ -1139,8 +1150,8 @@
     var fotos = fotosDaVariacao(v, p);
     var imagens = fotos.map(function (f) { return f.src; });
     var esgotado = !(v.estoque > 0);
-    var desc = limparDescricao(p.descricao);
-    titulo(p.nome + (v.cor ? ' ' + v.cor : ''), desc.slice(0, 155));
+    var desc = limparDescricao(p.descricao) || SA.descricaoReserva(p, achado.variacao || {});
+    titulo(SA.tituloProduto(p, v, fmt(v.preco)), desc.slice(0, 155), true);
     // JSON-LD do produto: só o do servidor (api/pagina.js), completo (variações, troca,
     // frete, avaliações). O Google sempre abre a página direto, então não montamos um
     // Product aqui: um 2º Product incompleto gerava "hasMerchantReturnPolicy não encontrado".
@@ -1153,7 +1164,7 @@
         // Nome e preço vêm antes da galeria no HTML: no celular aparecem na 1ª tela;
         // no computador o grid põe os dois na coluna da direita, ao lado das fotos.
         '<div class="produto-topo">' +
-          '<div><span class="card-linha">' + h(p.formato || 'Armação') + (rotuloTipo(p, v) ? ' · ' + h(rotuloTipo(p, v)) : '') + (p.marca ? ' · ' + h(p.marca) : '') + '</span><h1 class="display">' + h(p.nome) + '</h1></div>' +
+          '<div><span class="card-linha">' + h(p.formato || 'Armação') + (rotuloTipo(p, v) ? ' · ' + h(rotuloTipo(p, v)) : '') + (p.marca ? ' · ' + h(p.marca) : '') + '</span><h1 class="display">' + SA.h1Produto(p, v) + '</h1></div>' +
           '<div class="preco-bloco">' + riscado(v, true) + '<span class="valor">' + h(fmt(v.preco)) + '<small>no Pix</small></span>' +
             (pctDesconto() ? '<span class="segunda">' + pctDesconto() + '% OFF em todos os óculos, em qualquer quantidade</span>' : '') +
             '<span class="parcelas">ou no cartão em até 6x</span></div>' +
@@ -2777,7 +2788,7 @@
       if (cont) cont.textContent = n + ' / ' + ATEND_MAX + (n < ATEND_MIN ? ' (mínimo ' + ATEND_MIN + ')' : '');
     }
   });
-  window.addEventListener('popstate', rotear);
+  window.addEventListener('popstate', function () { ssrIndexavel = false; rotear(); });
   window.addEventListener('beforeunload', function () {
     if (estado.carrinho.length && !/^\/(confirmacao|pix)/.test(location.pathname)) track('cart_abandon', { reason: 'saida_site', items: unidadesCarrinho() });
   });

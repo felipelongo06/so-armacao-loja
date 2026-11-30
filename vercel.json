@@ -88,11 +88,11 @@
       "destination": "/api/pagina?r=institucional&pagina=:pagina"
     },
     {
-      "source": "/p/:codigo",
-      "destination": "/api/pagina?r=produto&codigo=:codigo"
+      "source": "/p/:codigo/",
+      "destination": "/api/pagina?r=produto&codigo=:codigo&barra=1"
     },
     {
-      "source": "/p/:codigo/",
+      "source": "/p/:codigo",
       "destination": "/api/pagina?r=produto&codigo=:codigo"
     },
     {

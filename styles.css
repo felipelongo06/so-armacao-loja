@@ -888,3 +888,6 @@ body[data-tela="pagamento"] .wa-botao, body[data-tela="pagamento"] .wa-painel { 
   .pesquisa-cel-faixa { height: 14px; margin: 12px -12px 0; border-radius: 0 0 12px 12px; background: repeating-linear-gradient(135deg, var(--laranja) 0 10px, var(--verde-escuro) 10px 20px); }
   .pesquisa-fechar { top: -14px; right: -10px; }
 }
+
+/* Cor do modelo no H1 da página de produto (nome + cor no mesmo título) */
+.h1-cor { display: block; font-size: .5em; letter-spacing: .02em; margin-top: 4px; opacity: .8; }

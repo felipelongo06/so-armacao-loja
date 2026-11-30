@@ -297,7 +297,25 @@
       Object.keys(GUIAS).map(function (k) { return '<li><a href="/guia/' + k + '" data-link><strong>' + esc(GUIAS[k].t) + '</strong></a><br>' + esc(GUIAS[k].d) + '</li>'; }).join('') + '</ul>' +
       '<h2>Armações por categoria</h2><ul>' + Object.keys(CATEGORIAS).map(function (k) { return '<li><a href="/armacoes/' + k + '" data-link>' + esc(CATEGORIAS[k].t) + '</a></li>'; }).join('') + '</ul></div>';
   }
+  // Página de produto: título, H1 e descrição reserva. Iguais no servidor (api/pagina.js)
+  // e no navegador (app.js): o Google vê o mesmo título antes e depois do JavaScript.
+  function tituloProduto(p, v, precoTxt) {
+    return p.nome + (v && v.cor ? ' ' + v.cor : '') + (precoTxt ? ' — ' + precoTxt : '') + ' | Só Armação';
+  }
+  function h1Produto(p, v) {
+    return esc(p.nome) + (v && v.cor ? ' <span class="h1-cor">' + esc(v.cor) + '</span>' : '');
+  }
+  // Só quando o cadastro vem sem descrição: monta uma com os dados do próprio modelo.
+  function descricaoReserva(p, v) {
+    var med = p.medidas || {};
+    var cores = (p.variacoes || []).map(function (x) { return x.cor; }).filter(Boolean);
+    return p.nome + ': armação' + (p.formato ? ' ' + p.formato.toLowerCase() : '') + (p.material ? ' em ' + p.material.toLowerCase() : '') +
+      (cores.length ? ', ' + (cores.length > 1 ? 'nas cores ' + cores.join(', ') : 'na cor ' + cores[0]) : '') + '.' +
+      (med.lente ? ' Lente ' + med.lente + ' mm, ponte ' + (med.ponte || '?') + ' mm, haste ' + (med.haste || '?') + ' mm.' : '') +
+      ' Nota fiscal e troca grátis em até 7 dias úteis.';
+  }
   raiz.SA_CONTEUDO = {
+    tituloProduto: tituloProduto, h1Produto: h1Produto, descricaoReserva: descricaoReserva,
     email: EMAIL, paginas: PAGINAS, faq: faq,
     esc: esc, txt: txt, semLinks: semLinks, tamanhoDe: tamanhoDe, fichaModelo: fichaModelo, fichaHtml: fichaHtml, faqModeloHtml: faqModeloHtml,
     categorias: CATEGORIAS, naCategoria: naCategoria, categoriaTopoHtml: categoriaTopoHtml,

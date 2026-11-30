@@ -175,12 +175,14 @@ function faqHtml(l2) {
 // Endereço antigo ou alternativo de produto (/p/FL5534/, /p/FL5534-PRETO/, slug com
 // maiúscula…): devolve o endereço oficial pra um 301 de verdade. Antes respondia 200 e
 // só a canonical / o JavaScript levavam ao endereço novo. null = já é o oficial ou não existe.
-function enderecoOficial(cat, codigo, cor) {
+// `comBarra` = o endereço pedido terminava em "/" (vercel.json manda barra=1). Sem a barra,
+// até o endereço oficial leva 301 para a versão com barra: uma URL só por produto.
+function enderecoOficial(cat, codigo, cor, comBarra = true) {
   const achado = acharProduto(cat, codigo);
   if (!achado) return null;
   const oficial = urlProduto(achado.produto);
   const pedido = `/p/${String(codigo || '').replace(/\/+$/, '')}/`;
-  if (pedido === oficial) return null;
+  if (pedido === oficial && comBarra) return null;
   // Link por SKU leva à cor daquele SKU; senão mantém a ?cor= que veio.
   if (achado.variacao?.url) return achado.variacao.url;
   const corOk = cor && /^[a-z0-9-]{1,60}$/.test(cor) ? cor : null;
@@ -201,7 +203,8 @@ function paginaProduto(cat, codigo, cor) {
   const vs = variacoesOrdenadas(p);
   const v = achado.variacao || vs.find((x) => cor && (x.cor_slug || slug(x.cor)) === cor) || vs.find((x) => x.estoque > 0) || vs[0] || {};
   const url = urlProduto(p);
-  const desc = limparDescricao(p.descricao);
+  // Descrição nunca vazia (Search Console: "description" obrigatório no Product).
+  const desc = limparDescricao(p.descricao) || C.descricaoReserva(p, achado.variacao || {});
   const med = p.medidas || {};
   const sol = v.tipo === 'sol';
   const imagens = [...new Set([v.imagem, ...(v.imagens || []), p.imagem].filter(Boolean))].slice(0, 5).map(foto);
@@ -228,7 +231,7 @@ function paginaProduto(cat, codigo, cor) {
     '<div class="produto">' +
       (imagens.length ? `<figure class="ssr-foto"><img src="${h(imagens[0])}" alt="${h(p.nome + (v.cor ? ' ' + v.cor : ''))}" width="800" height="800"></figure>` : '') +
       '<div class="produto-info">' +
-        `<div><span class="card-linha">${h([p.formato || 'Armação', TIPOS[v.tipo || p.tipo], p.marca].filter(Boolean).join(' · '))}</span><h1 class="display">${h(p.nome)}</h1></div>` +
+        `<div><span class="card-linha">${h([p.formato || 'Armação', TIPOS[v.tipo || p.tipo], p.marca].filter(Boolean).join(' · '))}</span><h1 class="display">${C.h1Produto(p, v)}</h1></div>` +
         (nota ? `<p class="aval-resumo">Nota ${h(String(Number(nota.media).toFixed(1)).replace('.', ','))} de 5, em ${nota.total} avaliaç${nota.total === 1 ? 'ão' : 'ões'} de compra verificada</p>` : '') +
         `<div class="preco-bloco">${v.preco_de > v.preco ? `<s>${h(fmt(v.preco_de))}</s> ` : ''}<span class="valor">${h(fmt(v.preco))} <small>no Pix</small></span>` +
           (l2 ? `<span class="segunda">${l2}% OFF em todos os óculos, em qualquer quantidade</span>` : '') + `<span class="parcelas">ou no cartão em até 6x</span></div>` +
@@ -256,6 +259,7 @@ function paginaProduto(cat, codigo, cor) {
     sku: x.sku,
     color: x.cor,
     description: desc,
+    brand: { '@type': 'Brand', name: p.marca || 'Só Armação' },
     image: [...new Set([x.imagem, ...(x.imagens || [])].filter(Boolean))].slice(0, 5).map(foto),
     offers: {
       '@type': 'Offer',
@@ -293,8 +297,8 @@ function paginaProduto(cat, codigo, cor) {
   ];
   return {
     status: 200,
-    titulo: `${p.nome}${v.cor && achado.variacao ? ' ' + v.cor : ''} — ${fmt(v.preco)} | Só Armação`,
-    descricao: resumo(desc || `${p.nome}: armação ${p.formato || ''} da Só Armação, ${fmt(v.preco)} no Pix.`),
+    titulo: C.tituloProduto(p, v, fmt(v.preco)),
+    descricao: resumo(desc),
     caminho: url, imagem: imagens[0], ogType: 'product', ld, corpo,
   };
 }
@@ -507,7 +511,7 @@ export async function GET(request) {
     const cat = await catalogo();
     if (r === 'llms') return resposta(llmsTxt(cat), 200, 'text/plain; charset=utf-8');
     if (r === 'produto') {
-      const destino = enderecoOficial(cat, q.get('codigo'), q.get('cor'));
+      const destino = enderecoOficial(cat, q.get('codigo'), q.get('cor'), q.get('barra') === '1');
       if (destino) return new Response(null, { status: 301, headers: { Location: SITE + destino, 'Cache-Control': 'public, max-age=3600' } });
     }
     const chave = String(q.get('slug') || '').replace(/\/+$/, '');
@@ -523,4 +527,10 @@ export async function GET(request) {
     if (r === 'llms') return new Response('Indisponível no momento.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' } });
     return new Response(base(), { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
   }
+}
+
+// HEAD (curl -I, verificadores de link): mesmo status e cabeçalhos do GET, sem corpo. Antes dava 405.
+export async function HEAD(request) {
+  const r = await GET(request);
+  return new Response(null, { status: r.status, headers: r.headers });
 }

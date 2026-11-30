@@ -1,14 +1,30 @@
 # Só Armação — https://soarmacao.com.br
+# Regras por prefixo: cada área bloqueada termina em "$" (o endereço exato), "?" (o endereço com parâmetros) ou "/"
+# (o que vem dentro dela), para não pegar páginas vizinhas (ex.: "Disallow: /conta" bloqueava /contato).
 User-agent: *
-Disallow: /carrinho
-Disallow: /checkout
-Disallow: /pix
-Disallow: /confirmacao
+Disallow: /carrinho$
+Disallow: /carrinho?
+Disallow: /carrinho/
+Disallow: /checkout$
+Disallow: /checkout?
+Disallow: /checkout/
+Disallow: /pix$
+Disallow: /pix?
+Disallow: /pix/
+Disallow: /confirmacao$
+Disallow: /confirmacao?
+Disallow: /confirmacao/
 Disallow: /api/
 Disallow: /avaliar/
 Disallow: /atendimento/
-Disallow: /admin
-Disallow: /conta
-Disallow: /entrar
+Disallow: /admin$
+Disallow: /admin?
+Disallow: /admin/
+Disallow: /conta$
+Disallow: /conta?
+Disallow: /conta/
+Disallow: /entrar$
+Disallow: /entrar?
+Disallow: /entrar/
 
 Sitemap: https://soarmacao.com.br/sitemap.xml

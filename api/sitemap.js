@@ -18,19 +18,29 @@ FIXAS.push(...Object.keys(C.categorias).map((k) => `/armacoes/${k}`), '/guia', .
 const xml = (s) => String(s ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
 const data = (s) => (s ? String(s).slice(0, 10) : null);
 
+// lastmod das páginas fixas: as que listam produtos mudam com o catálogo; os guias têm data própria.
+const GUIAS_DATA = '2026-11-27'; // igual a api/pagina.js
+const LISTAS = (p) => p === '/' || p === '/modelos' || p.startsWith('/armacoes/');
+
 export async function GET() {
-  let produtos = [];
+  let produtos = [], atualizado = null;
   try {
     const r = await fetch(CATALOGO);
     if (!r.ok) throw new Error(`catalogo ${r.status}`);
-    produtos = (await r.json()).produtos || [];
+    const cat = await r.json();
+    produtos = cat.produtos || [];
+    atualizado = data(cat.atualizado_em);
   } catch (e) {
     console.error('[sitemap] catálogo indisponível, só páginas fixas:', e.message);
   }
 
-  const urls = FIXAS.map((p) => `<url><loc>${SITE}${p}</loc></url>`);
+  const urls = FIXAS.map((p) => {
+    const mod = LISTAS(p) ? atualizado : p.startsWith('/guia') ? GUIAS_DATA : null;
+    return `<url><loc>${SITE}${p}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}</url>`;
+  });
   for (const p of produtos) {
-    const caminho = p.url || `/p/${encodeURIComponent(p.codigo)}/`;
+    // Produto sempre com a barra no fim (é a canonical; sem barra leva 301).
+    const caminho = String(p.url || `/p/${encodeURIComponent(p.codigo)}/`).split('?')[0].replace(/\/?$/, '/');
     const fotos = [...new Set((p.variacoes || []).flatMap((v) => [v.imagem, ...(v.imagens || [])]).filter(Boolean))].slice(0, 10);
     urls.push(`<url><loc>${xml(SITE + caminho)}</loc>${data(p.atualizado_em) ? `<lastmod>${data(p.atualizado_em)}</lastmod>` : ''}` +
       fotos.map((f) => `<image:image><image:loc>${xml(f)}</image:loc><image:title>${xml(p.nome)}</image:title></image:image>`).join('') +

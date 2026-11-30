@@ -167,7 +167,9 @@
     precoMinimo: null,
     carrinho: ler('sa_cart_v2', []),
     cep: ler('sa_cep', ''),
-    freteOpcao: ler('sa_frete', 'ECONOMICO'),  // 'ECONOMICO' | 'EXPRESSO' | 'FULL'
+    // 'ECONOMICO' | 'EXPRESSO' | 'FULL' (clicada pela pessoa) ou 'PADRAO' (sem escolha:
+    // o servidor marca o Full onde ele atende e não sai mais caro; senão, o Econômico).
+    freteOpcao: ler('sa_frete', null) || 'PADRAO',
     cupom: ler('sa_cupom', ''),  // cupom digitado (o servidor decide se vale)
     cotacao: null,         // último resumo do /api/cotar
     cotacaoErro: '',
@@ -370,7 +372,8 @@
         // Só vale se a pessoa não trocou de opção enquanto esta cotação voltava: uma
         // resposta atrasada (ex.: Econômico) não pode desfazer o clique no Full.
         var voltou = res.dados.resumo && res.dados.resumo.frete_opcao;
-        if (voltou && body.frete === estado.freteOpcao) {
+        // 'PADRAO' fica de pé: um CEP da área depois volta a marcar o Full.
+        if (voltou && body.frete === estado.freteOpcao && estado.freteOpcao !== 'PADRAO') {
           if (body.frete === 'FULL' && voltou !== 'FULL' && body.cep) toast('A Entrega Full não atende esse CEP. Escolha outra forma de entrega.');
           estado.freteOpcao = voltou;
         }

@@ -1569,6 +1569,8 @@
                 (f.metodo === 'CREDIT_CARD' ? parcelasHtml(r, true) : '') +
               '</div></label>' +
             '</div>' +
+            // Autorização de WhatsApp (marketing, ex.: lembrete do carrinho). Sempre desmarcada: só a pessoa marca.
+            '<label class="salvar-cartao autoriza-whatsapp"><input type="checkbox" name="autoriza_whatsapp"' + (f.autoriza_whatsapp === true ? ' checked' : '') + '><span>Quero receber lembretes e ofertas da Só Armação pelo WhatsApp <small>Opcional. Avisos do pedido chegam de qualquer jeito. Para parar, é só pedir na conversa.</small></span></label>' +
             (f.metodo === 'CREDIT_CARD' && logado ? '<label class="salvar-cartao"><input type="checkbox" name="salvar_cartao"' + (f.salvar_cartao !== false ? ' checked' : '') + '><span>Salvar este cartão para as próximas compras <small>O cartão fica guardado com o Asaas; a gente só vê a bandeira e o final.</small></span></label>' : '') +
             (aviso ? '<div class="aviso erro">' + h(aviso) + '</div>' : '') +
             avisoLentes(false) +
@@ -1649,6 +1651,7 @@
       if (el.name === 'sa_hp') estado.armadilha = el.value;
       if (el.name === 'metodo') { f.metodo = el.value; estado.formTocado = true; gravar('sa_checkout', f, sessionStorage); render(ultimaCotacao, '', false); }
       if (el.name === 'salvar_cartao') { f.salvar_cartao = el.checked; gravar('sa_checkout', f, sessionStorage); }
+      if (el.name === 'autoriza_whatsapp') { f.autoriza_whatsapp = el.checked; gravar('sa_checkout', f, sessionStorage); }
       if (el.name === 'parcelas') { f.parcelas = Number(el.value); gravar('sa_checkout', f, sessionStorage); }
       // e-mail/telefone também contam pra 1ª compra: confere de novo ao sair do campo
       // (depois de o foco chegar no próximo campo: redesenhar no meio da troca de foco
@@ -1672,6 +1675,7 @@
         cartao_salvo: salvo ? salvo.id : undefined,
         hp: (document.getElementById('sa_hp') || {}).value || estado.armadilha || undefined,
         salvar_cartao: logado && f.metodo === 'CREDIT_CARD' && f.salvar_cartao !== false,
+        autoriza_whatsapp: f.autoriza_whatsapp === true,
         // A opção que está na tela (a da última cotação) é a que vai pro pedido.
         frete: (ultimaCotacao && ultimaCotacao.resumo && ultimaCotacao.resumo.frete_opcao) || estado.freteOpcao,
         cupom: estado.cupom || undefined,

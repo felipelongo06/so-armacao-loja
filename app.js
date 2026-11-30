@@ -367,7 +367,13 @@
         if (res.dados.regras) estado.regras = Object.assign(estado.regras, res.dados.regras);
         // A opção pedida pode não existir pro CEP (ex.: Expresso onde não há
         // entrega rápida): o servidor volta pra Econômico e a UI acompanha.
-        if (res.dados.resumo && res.dados.resumo.frete_opcao) estado.freteOpcao = res.dados.resumo.frete_opcao;
+        // Só vale se a pessoa não trocou de opção enquanto esta cotação voltava: uma
+        // resposta atrasada (ex.: Econômico) não pode desfazer o clique no Full.
+        var voltou = res.dados.resumo && res.dados.resumo.frete_opcao;
+        if (voltou && body.frete === estado.freteOpcao) {
+          if (body.frete === 'FULL' && voltou !== 'FULL' && body.cep) toast('A Entrega Full não atende esse CEP. Escolha outra forma de entrega.');
+          estado.freteOpcao = voltou;
+        }
         return res.dados;
       });
   }
@@ -1663,7 +1669,8 @@
         cartao_salvo: salvo ? salvo.id : undefined,
         hp: (document.getElementById('sa_hp') || {}).value || estado.armadilha || undefined,
         salvar_cartao: logado && f.metodo === 'CREDIT_CARD' && f.salvar_cartao !== false,
-        frete: estado.freteOpcao,
+        // A opção que está na tela (a da última cotação) é a que vai pro pedido.
+        frete: (ultimaCotacao && ultimaCotacao.resumo && ultimaCotacao.resumo.frete_opcao) || estado.freteOpcao,
         cupom: estado.cupom || undefined,
         tracking: { ga_client_id: gaClientId(), ga_session_id: gaSessionId(), ads: cliqueAds(), fbp: cookie('_fbp'), fbc: cookie('_fbc'), source_url: location.href, nav: window.saMedida && window.saMedida.ids() || undefined }
       };

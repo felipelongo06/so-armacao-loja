@@ -691,6 +691,9 @@ body.lupa-aberta { overflow: hidden; }
 .cc-icone { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 10px; background: var(--creme); color: var(--verde); }
 .conta-explica strong { margin-top: 4px; }
 /* barra de status (mesma dos e-mails) */
+.conta-rastreio { margin: 0; font-size: 14px; color: var(--texto); }
+.conta-rastreio .mono { font-family: Consolas, Menlo, monospace; letter-spacing: .5px; }
+.conta-acompanhar { max-width: 720px; padding-top: 24px; padding-bottom: 40px; display: grid; gap: 14px; }
 .status-barra { display: grid; gap: 10px; }
 .status-trilho { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--creme-2); border-radius: 999px; overflow: hidden; }
 .status-seg { padding: 9px 0 9px 12px; }

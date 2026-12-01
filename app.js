@@ -639,6 +639,7 @@
     { re: /^\/checkout\/?$/, view: viewCheckout, nav: 'carrinho' },
     { re: /^\/pix\/?$/, view: viewPix, nav: 'carrinho' },
     { re: /^\/confirmacao\/?$/, view: viewConfirmacao, nav: 'carrinho' },
+    { re: /^\/pedido\/(SA-[A-Za-z0-9]+-[A-Za-z0-9]{4})\/?$/, view: viewAcompanhar, nav: 'conta', semCatalogo: true },
     { re: /^\/ajuda\/?$/, view: viewAjuda, nav: 'ajuda' },
     { re: /^\/armacoes\/([a-z0-9-]+)\/?$/, view: viewCategoria, nav: 'modelos' },
     { re: /^\/guia\/?$/, view: viewGuias, nav: 'ajuda' },
@@ -1794,6 +1795,36 @@
     } catch (e) { /* rastreio nunca derruba a loja */ }
   }
 
+  // Acompanhar pedido (link do e-mail e do WhatsApp): status, datas e rastreio. Sem login e sem
+  // dados pessoais — só o que /api/pedido/:id devolve pra quem tem o número do pedido.
+  function viewAcompanhar(m) {
+    var pedidoId = String(m[1] || '').toUpperCase();
+    titulo('Pedido ' + pedidoId);
+    var minha = geracao;
+    app.innerHTML = '<div class="carregando"><span class="spinner"></span> Buscando o pedido…</div>';
+    fetch(CONFIG.api + '/api/pedido/' + encodeURIComponent(pedidoId)).then(function (r) {
+      if (r.status === 404 || r.status === 400) throw new Error('404');
+      if (!r.ok) throw new Error('falha');
+      return r.json();
+    }).then(function (d) {
+      if (minha !== geracao) return;
+      var p = { id: pedidoId, rotulo: d.rotulo || d.status, etapa: d.etapa, pago: d.etapa != null && d.etapa >= 2, criado_em: d.criado_em, pago_em: d.pago_em,
+        enviado_em: d.enviado_em, entregue_em: d.entregue_em, full: !!d.full, full_entrega: d.full_entrega, rastreio: d.rastreio };
+      var prazo = !p.full && d.prazo && p.etapa != null && p.etapa < 4 ? '<p class="conta-sub">Prazo da transportadora: ' + h(d.prazo) + ' depois da postagem.</p>' : '';
+      app.innerHTML = '<div class="container conta-acompanhar">' +
+        '<h1 class="conta-titulo">Pedido ' + h(pedidoId) + '</h1>' +
+        '<p class="conta-sub">' + (d.criado_em ? 'Realizado em ' + h(new Date(d.criado_em).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })) + ' · ' : '') + h(fmt(d.total)) + '</p>' +
+        '<div class="painel conta-bloco"><div class="conta-linha"><strong>Status do pedido</strong>' + pilulaStatus(p) + '</div>' + barraStatusHtml(p) + rastreioHtml(p) + '</div>' + prazo +
+        '<p class="endereco-resolvido">Os itens, o endereço e a nota fiscal ficam em <a class="link" href="/conta/compras/' + h(pedidoId) + '" data-link>Minha conta</a> (entre com o e-mail da compra). Dúvida? Escreva pra ' + h(CONFIG.email) + ' com o número do pedido.</p>' +
+        '<a class="btn btn-laranja" href="/modelos" data-link>Ver mais modelos</a></div>';
+    }).catch(function (e) {
+      if (minha !== geracao) return;
+      app.innerHTML = String(e.message) === '404'
+        ? '<div class="container confirmacao"><h1 class="display">Não achamos esse pedido.</h1><p>Confere o número ou fale com a gente: ' + h(CONFIG.email) + '.</p><a class="btn btn-laranja" href="/modelos" data-link>Ver modelos</a></div>'
+        : '<div class="container confirmacao"><h1 class="display">Não deu pra carregar agora.</h1><p>Tente de novo em instantes.</p><a class="btn btn-contorno" href="/pedido/' + h(pedidoId) + '" data-link>Tentar de novo</a></div>';
+    });
+  }
+
   function viewConfirmacao() {
     titulo('Pedido confirmado');
     var q = query();
@@ -2126,13 +2157,24 @@
   }
   function barraStatusHtml(p) {
     if (p.etapa == null) return '';
-    var nomes = ['Pedido feito', p.etapa === 1 ? 'Aguardando pagamento' : 'Pagamento', 'Separação', 'A caminho', 'Entregue'];
-    var datas = [p.criado_em, p.pago_em];
+    var nomes = ['Pedido feito', p.etapa === 1 ? 'Aguardando pagamento' : 'Pagamento', 'Separação', p.full ? 'Saiu para entrega' : 'A caminho', 'Entregue'];
+    var datas = [p.criado_em, p.pago_em, p.pago_em, p.enviado_em, p.entregue_em];
     return '<div class="status-barra" role="img" aria-label="Status: ' + h(p.rotulo) + '"><div class="status-trilho">' + nomes.map(function (_, i) {
       return '<span class="status-seg' + (i <= p.etapa ? ' cheio' : '') + (i === p.etapa && p.etapa < 4 ? ' atual' : '') + '"><i></i></span>';
     }).join('') + '</div><div class="status-nomes">' + nomes.map(function (n, i) {
       return '<span class="' + (i <= p.etapa ? 'feito' : '') + '"><strong>' + h(n) + '</strong>' + (i <= p.etapa && datas[i] ? '<small>' + h(dataBr(datas[i])) + '</small>' : '') + '</span>';
     }).join('') + '</div></div>';
+  }
+  // Código de rastreio (transportadora) ou aviso da Entrega Full, embaixo da barra de status.
+  function rastreioHtml(p) {
+    if (p.full) {
+      if (p.etapa === 2) return '<p class="conta-rastreio">Entrega Full: a gente leva até a sua casa' + (p.full_entrega ? ' em <strong>' + h(dataBr(p.full_entrega + 'T12:00:00')) + '</strong>' : '') + '. Você recebe um aviso quando sair para entrega.</p>';
+      if (p.etapa === 3) return '<p class="conta-rastreio">Saiu para entrega com a nossa equipe e chega hoje.</p>';
+      return '';
+    }
+    if (!p.rastreio || !p.rastreio.codigo) return p.etapa === 2 ? '<p class="conta-rastreio">Assim que o pedido for postado, o código de rastreio aparece aqui e no seu e-mail.</p>' : '';
+    return '<p class="conta-rastreio">Rastreio: <strong class="mono">' + h(p.rastreio.codigo) + '</strong>' + (p.rastreio.situacao ? ' · ' + h(p.rastreio.situacao) : '') +
+      (p.rastreio.url ? ' · <a class="link" href="' + h(p.rastreio.url) + '" target="_blank" rel="noopener">Rastrear entrega →</a>' : '') + '</p>';
   }
   function itemPedidoHtml(p, i, comAcoes) {
     var a = produtoDoItem(i);
@@ -2216,7 +2258,7 @@
         var linha = function (r, v, cls) { return '<div class="resumo-linha' + (cls ? ' ' + cls : '') + '"><span>' + r + '</span><span>' + v + '</span></div>'; };
         corpo = '<a class="link conta-voltar" href="/conta/compras" data-link>← Minhas compras</a>' +
           '<h1 class="conta-titulo">Pedido ' + h(p.id) + '</h1><p class="conta-sub">Realizado em ' + h(new Date(p.criado_em).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })) + ' · ' + h(fmt(p.total)) + '</p>' +
-          '<div class="painel conta-bloco"><div class="conta-linha"><strong>Status do pedido</strong>' + pilulaStatus(p) + '</div>' + barraStatusHtml(p) + '</div>' +
+          '<div class="painel conta-bloco"><div class="conta-linha"><strong>Status do pedido</strong>' + pilulaStatus(p) + '</div>' + barraStatusHtml(p) + rastreioHtml(p) + '</div>' +
           '<div class="painel conta-bloco"><strong>Itens</strong>' + p.itens.map(function (i) { return itemPedidoHtml(p, i, true); }).join('') +
             '<div class="conta-totais">' + linha('Subtotal', h(fmt(p.subtotal))) +
               (p.desconto > 0 ? linha('Desconto -' + h(p.desconto_pct) + '%', '-' + h(fmt(p.desconto)), 'verde') : '') +

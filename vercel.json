@@ -104,6 +104,10 @@
       "destination": "/app.html"
     },
     {
+      "source": "/pedido/:id",
+      "destination": "/app.html"
+    },
+    {
       "source": "/avaliar/:token",
       "destination": "/app.html"
     },

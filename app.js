@@ -2238,7 +2238,7 @@
   function barraStatusHtml(p) {
     if (p.etapa == null) return '';
     var nomes = ['Pedido feito', p.etapa === 1 ? 'Aguardando pagamento' : 'Pagamento', 'Separação', p.full ? 'Saiu para entrega' : 'A caminho', 'Entregue'];
-    var datas = [p.criado_em, p.pago_em, p.pago_em, p.enviado_em, p.entregue_em];
+    var datas = [p.criado_em, p.pago_em, p.separado_em || p.pago_em, p.enviado_em, p.entregue_em];
     return '<div class="status-barra" role="img" aria-label="Status: ' + h(p.rotulo) + '"><div class="status-trilho">' + nomes.map(function (_, i) {
       return '<span class="status-seg' + (i <= p.etapa ? ' cheio' : '') + (i === p.etapa && p.etapa < 4 ? ' atual' : '') + '"><i></i></span>';
     }).join('') + '</div><div class="status-nomes">' + nomes.map(function (n, i) {

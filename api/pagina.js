@@ -87,7 +87,9 @@ let cache = { ts: 0, dados: null };
 async function catalogo() {
   if (cache.dados && Date.now() - cache.ts < CACHE_MS) return cache.dados;
   try {
-    const r = await fetch(CATALOGO, { signal: AbortSignal.timeout(5000) });
+    // Chave por minuto: evita a cópia velha que o CDN da região guarda (stale-while-revalidate de 1 dia).
+    const url = `${CATALOGO}${CATALOGO.includes('?') ? '&' : '?'}m=${Math.floor(Date.now() / 60_000)}`;
+    const r = await fetch(url, { signal: AbortSignal.timeout(5000), cache: 'no-store' });
     if (!r.ok) throw new Error(`catalogo ${r.status}`);
     cache = { ts: Date.now(), dados: await r.json() };
   } catch (e) {

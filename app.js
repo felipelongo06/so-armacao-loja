@@ -374,6 +374,12 @@
         if (!res.ok) throw new Error(res.dados && res.dados.erro ? res.dados.erro : 'Não foi possível calcular o pedido agora.');
         estado.cotacao = res.dados;
         estado.cotacaoErro = '';
+        // Carrinho guardado com o código antigo do fornecedor: o servidor devolve o novo (SA…).
+        var trocas = res.dados.skus_trocados;
+        if (trocas) {
+          estado.carrinho.forEach(function (i) { var n = trocas[String(i.sku).toUpperCase()]; if (n) i.sku = n; });
+          salvarCarrinho();
+        }
         if (res.dados.regras) estado.regras = Object.assign(estado.regras, res.dados.regras);
         // A opção pedida pode não existir pro CEP (ex.: Expresso onde não há
         // entrega rápida): o servidor volta pra Econômico e a UI acompanha.

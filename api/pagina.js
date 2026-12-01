@@ -150,6 +150,19 @@ function acharProduto(cat, codigo) {
   return null;
 }
 
+// Endereço com o código antigo do fornecedor (/p/...-ll307/, /p/LL307-PRETO/): pergunta ao
+// backend o código próprio (SA…). Só pra endereço que não bateu com nenhum produto.
+async function codigoNovo(codigo) {
+  const c = String(codigo || '').replace(/\/+$/, '');
+  if (!c || c.length > 200) return null;
+  try {
+    const r = await fetch(`${CATALOGO}?antigo=${encodeURIComponent(c)}`, { signal: AbortSignal.timeout(3000) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return typeof d?.codigo === 'string' && /^[A-Z0-9][A-Z0-9-]{0,63}$/.test(d.codigo) ? d.codigo : null;
+  } catch { return null; }
+}
+
 function migalhas(itens) {
   return '<nav class="migalhas" aria-label="Você está em">' +
     itens.map(([nome, url]) => (url ? `<a href="${h(url)}" data-link>${h(nome)}</a>` : `<span>${h(nome)}</span>`)).join(' › ') + '</nav>';
@@ -511,7 +524,12 @@ export async function GET(request) {
     const cat = await catalogo();
     if (r === 'llms') return resposta(llmsTxt(cat), 200, 'text/plain; charset=utf-8');
     if (r === 'produto') {
-      const destino = enderecoOficial(cat, q.get('codigo'), q.get('cor'), q.get('barra') === '1');
+      let destino = enderecoOficial(cat, q.get('codigo'), q.get('cor'), q.get('barra') === '1');
+      // Código antigo do fornecedor (antes dos códigos próprios SA…): o backend diz o novo.
+      if (!destino && !acharProduto(cat, q.get('codigo'))) {
+        const novo = await codigoNovo(q.get('codigo'));
+        if (novo) destino = enderecoOficial(cat, novo, q.get('cor'), true) || (acharProduto(cat, novo) ? urlProduto(acharProduto(cat, novo).produto) : null);
+      }
       if (destino) return new Response(null, { status: 301, headers: { Location: SITE + destino, 'Cache-Control': 'public, max-age=3600' } });
     }
     const chave = String(q.get('slug') || '').replace(/\/+$/, '');

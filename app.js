@@ -406,7 +406,7 @@
         (full ? '<span class="frete-selo">Mais rápido</span>' : '') +
         '<span class="frete-tit">' + h(o.titulo) + '</span>' +
         '<span class="frete-prazo">' + h(o.prazo) + '</span>' +
-        '<span class="frete-preco">' + (o.preco === 0 ? 'grátis' : h(fmt(o.preco))) + '</span>' +
+        '<span class="frete-preco">' + (o.preco === 0 ? (o.preco_de ? '<s>' + h(fmt(o.preco_de)) + '</s> ' : '') + 'grátis' : h(fmt(o.preco))) + '</span>' +
         '</button>';
     }).join('') + '</div>';
   }
@@ -658,6 +658,7 @@
     geracao++;
     app.oninput = app.onchange = app.onsubmit = null;
     estado.aoSairDoCampo = null;
+    estado.aoLeve2 = null;
     var caminho = location.pathname.replace(/\/{2,}/g, '/');
     if (caminho.length > 1 && /\/$/.test(caminho) && !/^\/p\//.test(caminho)) caminho = caminho.replace(/\/$/, '');
     var rota = null, m = null;
@@ -992,9 +993,9 @@
       '</div></section>' + secaoLentes() +
       '<section class="leve2"><div class="container">' +
         '<h2 class="display">Todos os óculos com <em>' + d40 + '% OFF.</em></h2>' +
-        '<p>Leve 1, leve 2, leve 5: todo óculos sai com ' + d40 + '% de desconto. O preço que você vê já é o com desconto. Na sua 1ª compra, o cupom <b>PRIMEIRACOMPRA</b> troca os ' + d40 + '% por 40%. O frete é um só pro pedido inteiro.</p>' +
+        '<p>Leve 1, leve 2, leve 5: todo óculos sai com ' + d40 + '% de desconto. O preço que você vê já é o com desconto. Na sua 1ª compra, o cupom <b>PRIMEIRACOMPRA</b> troca os ' + d40 + '% por 40%. ' + (unidadesLeve2() ? '<b>Levando ' + unidadesLeve2() + ' óculos, o frete sai grátis.</b>' : 'O frete é um só pro pedido inteiro.') + '</p>' +
         '<a class="btn btn-laranja" href="/modelos" data-link style="justify-self:start">Escolher modelos</a>' +
-        '<div class="passos"><div class="passo"><strong>-' + d40 + '%</strong><span>em todos os óculos</span></div><div class="passo"><strong>-40%</strong><span>na 1ª compra, com cupom</span></div><div class="passo"><strong>1</strong><span>frete pro pedido inteiro</span></div></div>' +
+        '<div class="passos"><div class="passo"><strong>-' + d40 + '%</strong><span>em todos os óculos</span></div><div class="passo"><strong>-40%</strong><span>na 1ª compra, com cupom</span></div>' + (unidadesLeve2() ? '<div class="passo"><strong>' + unidadesLeve2() + '</strong><span>óculos e o frete sai grátis</span></div>' : '<div class="passo"><strong>1</strong><span>frete pro pedido inteiro</span></div>') + '</div>' +
       '</div></section>' +
       '<section class="secao"><div class="container">' +
         '<div class="secao-titulo"><h2 class="display">Como funciona</h2></div>' +
@@ -1045,7 +1046,8 @@
         '<button class="btn btn-contorno" type="submit">Calcular</button></div>' +
       '</form>' +
       '<div id="frete-produto-res" aria-live="polite">' +
-        (gratis ? '<p class="frete-nota">Frete grátis em pedidos acima de ' + h(fmt(gratis / 100)) + '.</p>' : '<p class="frete-nota">Enviamos para todo o Brasil. O frete é um só pro pedido inteiro.</p>') +
+        (unidadesLeve2() ? '<p class="frete-nota oferta2-nota"><strong>Leve ' + unidadesLeve2() + ' óculos e o frete sai grátis.</strong> Enviamos para todo o Brasil.</p>'
+          : gratis ? '<p class="frete-nota">Frete grátis em pedidos acima de ' + h(fmt(gratis / 100)) + '.</p>' : '<p class="frete-nota">Enviamos para todo o Brasil. O frete é um só pro pedido inteiro.</p>') +
       '</div></div>';
   }
   var freteProdutoSeq = 0;
@@ -1069,7 +1071,8 @@
         estado.cep = cep; gravar('sa_cep', cep);
         res.innerHTML = '<ul class="frete-lista">' + opcoes.map(function (o) {
           return '<li><span><b>' + h(o.titulo) + '</b>' + (o.prazo ? ' · ' + h(o.prazo) : '') + '</span><span class="frete-lista-preco">' + (o.preco === 0 ? 'grátis' : h(fmt(o.preco))) + '</span></li>';
-        }).join('') + '</ul><p class="frete-nota">Para ' + h(cep) + '. O frete é um só pro pedido inteiro.</p>';
+        }).join('') + '</ul><p class="frete-nota">Para ' + h(cep) + '. O frete é um só pro pedido inteiro.' +
+          (unidadesLeve2() && opcoes.some(function (o) { return o.preco > 0; }) ? ' <strong class="oferta2-nota">Levando ' + unidadesLeve2() + ' óculos, o Econômico' + (opcoes.some(function (o) { return o.codigo === 'FULL'; }) ? ' e a Entrega Full saem' : ' sai') + ' grátis.</strong>' : '') + '</p>';
         if (window.clarity) try { window.clarity('event', 'frete_produto'); } catch (e) {}
         if (window.saMedida) window.saMedida.evento('frete_produto', { valor: opcoes[0] && opcoes[0].preco });
       })
@@ -1428,6 +1431,78 @@
     if (slide) { slide.classList.remove('zoom'); var im = slide.querySelector('img'); if (im) im.style.transformOrigin = ''; }
   }
 
+  // ---------------------------------------------------------------------------
+  // "Leve o 2º e ganhe frete grátis": com N óculos (regras.frete_gratis_unidades, 2) o
+  // Econômico e a Entrega Full saem de graça — quem decide é o servidor (/api/cotar).
+  // Aqui: a oferta com sugestões de 1 clique (mesma armação em outra cor, sol pra quem
+  // leva grau e vice-versa, e os modelos da vitrine) no carrinho e no checkout.
+  // ---------------------------------------------------------------------------
+  function unidadesLeve2() { return (estado.regras && estado.regras.frete_gratis_unidades) || 0; }
+  function corEmEstoque(p, fora) {
+    return (p.variacoes || []).find(function (v) { return v.estoque > 0 && !fora[v.sku]; }) || null;
+  }
+  function sugestoesLeve2(max) {
+    var produtos = (estado.catalogo && estado.catalogo.produtos) || [];
+    var noCarrinho = {}, modelos = {}, tipos = {};
+    estado.carrinho.forEach(function (i) {
+      noCarrinho[String(i.sku).toUpperCase()] = true;
+      var a = estado.porSku[String(i.sku).toUpperCase()];
+      if (a) { modelos[a.produto.codigo] = a.produto; tipos[(a.variacao && a.variacao.tipo) || a.produto.tipo] = true; }
+    });
+    var lista = [], usados = {};
+    function por(p, v, rotulo) { if (!p || !v || usados[p.codigo + '|' + v.sku] || lista.length >= max) return; usados[p.codigo + '|' + v.sku] = true; usados[p.codigo] = true; lista.push({ p: p, v: v, rotulo: rotulo }); }
+    // 1. A mesma armação em outra cor (a que a pessoa já escolheu).
+    Object.keys(modelos).forEach(function (c) { por(modelos[c], corEmEstoque(modelos[c], noCarrinho), 'Mesma armação, outra cor'); });
+    // 2. Sol pra quem leva grau; grau pra quem leva sol.
+    var soGrau = tipos.grau && !tipos.sol && !tipos['grau-e-sol'], soSol = tipos.sol && !tipos.grau;
+    var outro = soGrau ? 'sol' : soSol ? 'grau' : null;
+    if (outro) produtos.filter(function (p) { return p.tipo === outro && !modelos[p.codigo] && p.estoque_total > 0; }).slice(0, 2)
+      .forEach(function (p) { por(p, corEmEstoque(p, noCarrinho), outro === 'sol' ? 'Para o sol' : 'Para usar com grau'); });
+    // 3. Completa com os modelos da vitrine (ordem da loja).
+    produtos.forEach(function (p) { if (!modelos[p.codigo] && !usados[p.codigo] && p.estoque_total > 0) por(p, corEmEstoque(p, noCarrinho), 'Queridinho da loja'); });
+    return lista;
+  }
+  function ofertaLeve2Html(r) {
+    var n = unidadesLeve2();
+    if (!n) return '';
+    var unidades = r ? r.unidades : unidadesCarrinho();
+    if (unidades >= n) {
+      return '<div class="oferta2 oferta2-ok" role="status"><span class="oferta2-check">✓</span><div><strong>Frete grátis liberado!</strong>' +
+        '<span>' + (r && r.frete_economia > 0 ? 'Você economizou ' + h(fmt(r.frete_economia)) + ' no frete levando ' + unidades + ' óculos.' : 'Levando ' + unidades + ' óculos, o frete Econômico' + (r && r.frete_opcoes && r.frete_opcoes.some(function (o) { return o.codigo === 'FULL'; }) ? ' e a Entrega Full saem' : ' sai') + ' de graça.') + '</span></div></div>';
+    }
+    var falta = n - unidades;
+    var sugestoes = sugestoesLeve2(4);
+    if (!sugestoes.length) return '';
+    var economia = r && r.frete > 0 ? r.frete : 0;
+    return '<section class="oferta2" aria-labelledby="oferta2-tit">' +
+      '<div class="oferta2-topo"><span class="oferta2-selo">Frete grátis</span><h2 id="oferta2-tit">Leve o 2º óculos e o frete sai de graça</h2>' +
+      '<p>' + (falta === 1 ? 'Falta só 1 armação' : 'Faltam ' + falta + ' armações') + (economia ? ': você deixa de pagar <strong>' + h(fmt(economia)) + '</strong> de frete.' : ' pro frete grátis.') + ' O 2º sai pelo mesmo preço da vitrine, com 1 clique.</p></div>' +
+      '<div class="oferta2-lista">' + sugestoes.map(function (x) {
+        var img = foto(x.v.imagem || x.p.imagem);
+        return '<div class="oferta2-item"><span class="oferta2-rotulo">' + h(x.rotulo) + '</span>' +
+          (img ? '<img src="' + h(img) + '" alt="" loading="lazy">' : '') +
+          '<a class="oferta2-nome" href="' + h(x.v.url || x.p.url) + '" data-link>' + h(x.p.nome) + '</a>' +
+          '<span class="oferta2-cor">' + h(x.v.cor || '') + '</span>' +
+          '<span class="oferta2-preco">' + (x.v.preco_de > x.v.preco ? '<s>' + h(fmt(x.v.preco_de)) + '</s> ' : '') + '<strong>' + h(fmt(x.v.preco)) + '</strong></span>' +
+          '<button type="button" class="btn btn-laranja btn-mini" data-action="leve2-add" data-sku="' + h(x.v.sku) + '" data-rotulo="' + h(x.rotulo) + '">+ Adicionar</button></div>';
+      }).join('') + '</div></section>';
+  }
+  /** 1 clique: põe a sugestão no carrinho sem sair da tela e recalcula. */
+  function adicionarLeve2(sku, rotulo) {
+    var a = estado.porSku[String(sku).toUpperCase()];
+    if (!a || !a.variacao) return;
+    var v = a.variacao, p = a.produto;
+    var atual = estado.carrinho.find(function (i) { return i.sku === v.sku; });
+    if (v.estoque != null && (atual ? atual.qty : 0) + 1 > v.estoque) { toast('Essa cor acabou de esgotar. Escolha outra.'); return; }
+    if (unidadesCarrinho() + 1 > (estado.regras.max_unidades || 20)) return;
+    if (atual) atual.qty++; else estado.carrinho.push({ sku: v.sku, qty: 1, codigo: p.codigo, nome: p.nome, cor: v.cor, preco: v.preco, imagem: v.imagem || p.imagem });
+    salvarCarrinho();
+    track('add_to_cart', { value: v.preco, items: [itemGA(p, v, 1)], origem: 'leve2', rotulo: rotulo || '' });
+    if (window.gtag) window.gtag('event', 'select_promotion', { promotion_id: 'leve2_frete_gratis', promotion_name: 'Leve o 2º, frete grátis', creative_slot: rotulo || '' });
+    toast(unidadesCarrinho() >= unidadesLeve2() ? '✓ Adicionado! Frete grátis liberado.' : '✓ Adicionado ao pedido.', 3500);
+    if (estado.aoLeve2) estado.aoLeve2(); else rotear();
+  }
+
   function progressoLeve(r) {
     if (r && r.cupom) return '<div class="progresso"><span class="msg">✓ Cupom ' + h(r.cupom) + ': ' + h(r.desconto_primeira_pct) + '% OFF no lugar dos ' + pctDesconto() + '% da loja</span><div class="barra"><i style="width:100%"></i></div></div>';
     if (!pctDesconto()) return '';
@@ -1441,7 +1516,7 @@
     return '<div class="resumo-linha"><span>Subtotal (' + r.unidades + ' ' + (r.unidades === 1 ? 'armação' : 'armações') + ')</span><span>' + h(fmt(subtotalPago)) + '</span></div>' +
       (r.desconto > 0 ? '<div class="resumo-linha desconto"><span>Você economiza ' + (r.desconto_pct || pctDesconto()) + '% (já no preço)</span><span>' + h(fmt(r.desconto)) + '</span></div>' : '') +
       (r.desconto_primeira > 0 ? '<div class="resumo-linha desconto"><span>' + (r.cupom ? 'Cupom ' + h(r.cupom) : '1ª compra') + ' -' + r.desconto_primeira_pct + '%</span><span>-' + h(fmt(r.desconto_primeira)) + '</span></div>' : '') +
-      '<div class="resumo-linha"><span>Frete' + (r.frete_titulo ? ' · ' + h(r.frete_titulo) : '') + (r.frete_prazo ? ' <small>(' + h(r.frete_prazo) + ')</small>' : '') + '</span><span>' + (r.frete == null ? 'informe o CEP' : (r.frete === 0 ? 'grátis' : h(fmt(r.frete)))) + '</span></div>' +
+      '<div class="resumo-linha"><span>Frete' + (r.frete_titulo ? ' · ' + h(r.frete_titulo) : '') + (r.frete_prazo ? ' <small>(' + h(r.frete_prazo) + ')</small>' : '') + '</span><span>' + (r.frete == null ? 'informe o CEP' : (r.frete === 0 ? (r.frete_economia > 0 ? '<s>' + h(fmt(r.frete_economia)) + '</s> ' : '') + '<strong class="verde">grátis</strong>' : h(fmt(r.frete)))) + '</span></div>' +
       '<div class="resumo-linha total"><span>Total</span><span class="num">' + h(fmt(r.total)) + '</span></div>';
   }
 
@@ -1486,6 +1561,7 @@
               '</div></div>';
           }).join('') + '</div>' +
           (erro ? '<div class="aviso erro" style="margin-top:10px">' + h(erro) + '</div>' : '') +
+          '<div style="margin-top:12px">' + ofertaLeve2Html(resumo && resumo.resumo) + '</div>' +
         '</div>' +
         '<div class="painel"><h2 class="display">Resumo</h2>' +
           '<form class="cep-linha" data-action="cep"><div class="campo"><label for="cep">CEP pra calcular o frete</label><input id="cep" name="cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" value="' + h(estado.cep) + '" maxlength="9"></div><button class="btn btn-verde" type="submit" style="align-self:end">OK</button></form>' +
@@ -1500,6 +1576,7 @@
         (erro ? '' : '<div class="barra-comprar"><div class="container"><a class="btn btn-laranja btn-bloco" href="/checkout" data-link data-fechar-pedido>' + barraFecharTexto(resumo) + '</a></div></div>');
     }
     render(null, '', true);
+    estado.aoLeve2 = function () { geracao++; viewCarrinho(); };
     var g = geracao;
     cotar(estado.cep).then(function (d) {
       if (g !== geracao) return;
@@ -1564,6 +1641,7 @@
           // só robô que preenche tudo o completa. O backend recusa o pedido se vier preenchido.
           '<div class="armadilha" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label for="sa_hp">Não preencha</label><input id="sa_hp" name="sa_hp" type="text" tabindex="-1" autocomplete="off" value=""></div>' +
           '<div class="painel form-grid">' +
+            ofertaLeve2Html(r) +
             '<h2 class="display">Seus dados</h2>' +
             (logado ? '<p class="checkout-conta">Comprando como <strong>' + h((sessaoLocal().user || {}).email || '') + '</strong> · <a href="/conta" data-link>Minha conta</a></p>'
               : '<p class="checkout-conta">Já tem conta? <a href="/entrar?voltar=%2Fcheckout" data-link>Entrar</a> preenche seus dados e guarda o cartão (opcional).</p>') +
@@ -1606,6 +1684,8 @@
     }
     var ultimaCotacao = null;
     var g = geracao;
+    // Leve o 2º no checkout: adiciona e recalcula sem perder o que já foi digitado.
+    estado.aoLeve2 = function () { if (g === geracao) recotar(); };
     // Dados que o servidor usa pra conferir a 1ª compra (só vão com CPF válido).
     function clienteDesconto() { return cpfValido(f.cpf) ? { cpf: f.cpf, email: (f.email || '').trim(), telefone: f.telefone || '' } : null; }
     var conferido = '';
@@ -2708,6 +2788,7 @@
       var a = estado.porSku[String(el.dataset.sku).toUpperCase()];
       if (a) adicionarAoCarrinho(a.produto, a.variacao, acao === 'adicionar');
     }
+    else if (acao === 'leve2-add') { adicionarLeve2(el.dataset.sku, el.dataset.rotulo); }
     else if (acao === 'qtd') { alterarQtd(el.dataset.sku, Number(el.dataset.delta)); geracao++; viewCarrinho(); }
     else if (acao === 'remover') { removerDoCarrinho(el.dataset.sku); geracao++; viewCarrinho(); }
     else if (acao === 'usar-cupom-1a') {

@@ -396,6 +396,28 @@ body.lupa-aberta { overflow: hidden; }
 .qtd { display: inline-flex; border: 2px solid var(--verde-escuro); border-radius: var(--raio); overflow: hidden; }
 .qtd button { width: 36px; height: 36px; border: 0; background: var(--branco); font-weight: 900; font-size: 18px; color: var(--verde-escuro); }
 .qtd span { min-width: 34px; display: grid; place-items: center; font-weight: 700; background: var(--creme); }
+/* Leve o 2º e ganhe frete grátis (carrinho e checkout) */
+.oferta2 { background: var(--branco); border: 2px solid var(--laranja); border-radius: var(--raio); padding: 14px; display: grid; gap: 12px; margin: 0 0 12px; }
+.oferta2-topo { display: grid; gap: 4px; }
+.oferta2-topo h2 { margin: 0; font-size: 20px; line-height: 1.2; color: var(--verde-escuro); font-family: inherit; text-transform: none; letter-spacing: 0; }
+.oferta2-topo p { margin: 0; font-size: 14px; color: var(--texto-suave); }
+.oferta2-selo { justify-self: start; background: var(--laranja); color: var(--verde-escuro, #06301B); font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; padding: 3px 8px; border-radius: 999px; }
+.oferta2-lista { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+.oferta2-item { scroll-snap-align: start; display: grid; gap: 4px; align-content: start; border: 1px solid var(--creme-2); border-radius: var(--raio); padding: 10px; font-size: 13px; min-width: 0; }
+.oferta2-item img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--creme); border-radius: 6px; }
+.oferta2-rotulo { font-size: 11px; font-weight: 700; color: var(--verde); text-transform: uppercase; letter-spacing: .3px; }
+.oferta2-nome { font-weight: 700; color: var(--texto); text-decoration: none; line-height: 1.25; }
+.oferta2-cor { color: var(--texto-suave); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oferta2-preco s { color: var(--texto-suave); font-size: 12px; }
+.oferta2-preco strong { color: var(--verde-escuro); font-size: 15px; }
+.oferta2-item .btn { margin-top: 4px; width: 100%; }
+.oferta2-ok { border-color: var(--verde); grid-template-columns: auto 1fr; align-items: center; gap: 10px; }
+.oferta2-ok div { display: grid; gap: 2px; font-size: 14px; }
+.oferta2-check { width: 32px; height: 32px; border-radius: 50%; background: var(--verde); color: var(--branco); display: grid; place-items: center; font-weight: 800; }
+.oferta2-nota { color: var(--verde); }
+.resumo-linha .verde { color: var(--verde); }
+.frete-preco s, .resumo-linha s { color: var(--texto-suave); font-weight: 400; }
+@media (min-width: 900px) { .oferta2-lista { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); overflow: visible; } }
 .progresso { background: var(--branco); border: 1px solid var(--creme-2); border-radius: var(--raio); padding: 12px; display: grid; gap: 8px; }
 .progresso .msg { font-weight: 700; font-size: 14px; }
 .progresso .barra { height: 8px; background: var(--creme-2); border-radius: 4px; overflow: hidden; }

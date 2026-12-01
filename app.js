@@ -2118,7 +2118,7 @@
           apagar('sa_voltar', sessionStorage);
           navegar(voltar || '/conta', true);
         });
-        if (modo === 'criar') return c.auth.signUp({ email: email, password: senha, options: { data: { full_name: dados.nome }, emailRedirectTo: CONFIG.site + '/conta/confirmar' } }).then(function (r) {
+        if (modo === 'criar') return c.auth.signUp({ email: email, password: senha, options: { data: dadosCadastro(dados.nome), emailRedirectTo: CONFIG.site + '/conta/confirmar' } }).then(function (r) {
           if (r.error) throw r.error;
           track('sign_up', { method: 'email' });
           // Mesma resposta exista ou não a conta (não revela quem é cliente).
@@ -2175,6 +2175,14 @@
     }).then(function (r) { if (r && r.error) throw r.error; }).catch(function (e) { toast(h(traduzirErroAuth(e))); });
   }
 
+  // Cadastro leva o código deste navegador (medida.js): o link de confirmação costuma abrir em
+  // OUTRO navegador (ex.: fora do app do Instagram), e é por esse código que o servidor liga a
+  // venda ao clique no anúncio (db/migracao-atribuicao.sql). Só um código aleatório, nada pessoal.
+  function dadosCadastro(nome) {
+    var d = { full_name: nome };
+    try { var ids = window.saMedida && window.saMedida.ids(); if (ids && ids.vis) d.nav_v = ids.vis; } catch (e) {}
+    return d;
+  }
   // ---- /conta/confirmar: link do e-mail (confirmar cadastro ou nova senha) ----
   function viewConfirmarConta() {
     titulo('Sua conta');

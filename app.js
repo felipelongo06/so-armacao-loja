@@ -659,6 +659,7 @@
     app.oninput = app.onchange = app.onsubmit = null;
     estado.aoSairDoCampo = null;
     estado.aoLeve2 = null;
+    if (document.getElementById('leve2pop')) fecharLeve2Popup();
     var caminho = location.pathname.replace(/\/{2,}/g, '/');
     if (caminho.length > 1 && /\/$/.test(caminho) && !/^\/p\//.test(caminho)) caminho = caminho.replace(/\/$/, '');
     var rota = null, m = null;
@@ -1501,6 +1502,68 @@
     if (window.gtag) window.gtag('event', 'select_promotion', { promotion_id: 'leve2_frete_gratis', promotion_name: 'Leve o 2º, frete grátis', creative_slot: rotulo || '' });
     toast(unidadesCarrinho() >= unidadesLeve2() ? '✓ Adicionado! Frete grátis liberado.' : '✓ Adicionado ao pedido.', 3500);
     if (estado.aoLeve2) estado.aoLeve2(); else rotear();
+    atualizarLeve2Popup();
+  }
+
+  // Pop-up de tela cheia do "Leve o 2º": abre quando a pessoa toca em "Fechar pedido" com
+  // menos óculos que o necessário pro frete grátis. Uma vez por visita (sessionStorage).
+  // Adicionou: vira "Frete grátis liberado!" com o botão pro checkout. Recusou: segue pro checkout.
+  function deveMostrarLeve2() {
+    var n = unidadesLeve2();
+    if (!n || unidadesCarrinho() >= n || !sugestoesLeve2(1).length) return false;
+    try { if (sessionStorage.getItem('sa_leve2_popup')) return false; } catch (e) {}
+    return true;
+  }
+  function conteudoLeve2Popup() {
+    var n = unidadesLeve2();
+    if (unidadesCarrinho() >= n) {
+      return '<div class="leve2pop-ok"><span class="leve2pop-check">✓</span>' +
+        '<h2 class="display" id="leve2pop-tit">Frete grátis liberado!</h2>' +
+        '<p>Seu pedido agora tem ' + unidadesCarrinho() + ' óculos e o frete sai de graça.</p>' +
+        '<button type="button" class="btn btn-laranja btn-bloco" data-action="leve2pop-checkout">Fechar pedido →</button>' +
+        '<button type="button" class="leve2pop-nao" data-action="leve2pop-fechar">Voltar pro carrinho</button></div>';
+    }
+    var r = estado.cotacao && estado.cotacao.resumo;
+    var frete = r && r.frete > 0 ? r.frete : 0;
+    var lista = sugestoesLeve2(6);
+    return '<div class="leve2pop-topo"><span class="oferta2-selo">Frete grátis</span>' +
+      '<h2 class="display" id="leve2pop-tit">Espera! Leve o 2º óculos e o frete sai de graça</h2>' +
+      '<p>' + (frete ? 'Você deixa de pagar <strong>' + h(fmt(frete)) + '</strong> de frete. ' : '') + 'O 2º sai pelo mesmo preço da vitrine. É só tocar em adicionar.</p></div>' +
+      '<div class="leve2pop-lista">' + lista.map(function (x) {
+        var img = foto(x.v.imagem || x.p.imagem);
+        return '<div class="oferta2-item"><span class="oferta2-rotulo">' + h(x.rotulo) + '</span>' +
+          (img ? '<img src="' + h(img) + '" alt="" loading="lazy">' : '') +
+          '<span class="oferta2-nome">' + h(x.p.nome) + '</span>' +
+          '<span class="oferta2-cor">' + h(x.v.cor || '') + '</span>' +
+          '<span class="oferta2-preco">' + (x.v.preco_de > x.v.preco ? '<s>' + h(fmt(x.v.preco_de)) + '</s> ' : '') + '<strong>' + h(fmt(x.v.preco)) + '</strong></span>' +
+          '<button type="button" class="btn btn-laranja btn-mini" data-action="leve2-add" data-sku="' + h(x.v.sku) + '" data-rotulo="' + h('Pop-up · ' + x.rotulo) + '">+ Adicionar</button></div>';
+      }).join('') + '</div>' +
+      '<button type="button" class="leve2pop-nao" data-action="leve2pop-checkout">Não, quero seguir com ' + (unidadesCarrinho() === 1 ? '1 óculos' : unidadesCarrinho() + ' óculos') + ' e pagar o frete →</button>';
+  }
+  function abrirLeve2Popup() {
+    if (document.getElementById('leve2pop')) return;
+    try { sessionStorage.setItem('sa_leve2_popup', '1'); } catch (e) {}
+    var el = document.createElement('div');
+    el.id = 'leve2pop'; el.className = 'leve2pop';
+    el.innerHTML = '<div class="leve2pop-caixa" role="dialog" aria-modal="true" aria-labelledby="leve2pop-tit">' +
+      '<button type="button" class="leve2pop-fechar" data-action="leve2pop-fechar" aria-label="Fechar">×</button>' +
+      '<div class="leve2pop-corpo">' + conteudoLeve2Popup() + '</div></div>';
+    document.body.appendChild(el);
+    document.documentElement.classList.add('sem-rolagem');
+    requestAnimationFrame(function () { el.classList.add('aberto'); });
+    var b = el.querySelector('[data-action="leve2-add"]'); if (b) b.focus();
+    track('view_promotion', { promotion_id: 'leve2_frete_gratis', promotion_name: 'Leve o 2º, frete grátis (pop-up)' });
+  }
+  function atualizarLeve2Popup() {
+    var corpo = document.querySelector('#leve2pop .leve2pop-corpo');
+    if (corpo) corpo.innerHTML = conteudoLeve2Popup();
+  }
+  function fecharLeve2Popup() {
+    var el = document.getElementById('leve2pop');
+    document.documentElement.classList.remove('sem-rolagem');
+    if (!el) return;
+    el.classList.remove('aberto');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 200);
   }
 
   function progressoLeve(r) {
@@ -2752,6 +2815,13 @@
       if (window.saMedida) window.saMedida.evento('fechar_pedido');
     }
   }, true);
+  // "Leve o 2º" em tela cheia antes do checkout (uma vez por visita), se ainda falta óculos pro frete grátis.
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-fechar-pedido]');
+    if (!a || a.getAttribute('aria-disabled') === 'true' || !deveMostrarLeve2()) return;
+    e.preventDefault(); e.stopPropagation();
+    abrirLeve2Popup();
+  }, true);
   // Confirma pra equipe que o ?interno=1 (boot.js) pegou neste aparelho.
   (function () {
     try {
@@ -2797,6 +2867,8 @@
       if (a) adicionarAoCarrinho(a.produto, a.variacao, acao === 'adicionar');
     }
     else if (acao === 'leve2-add') { adicionarLeve2(el.dataset.sku, el.dataset.rotulo); }
+    else if (acao === 'leve2pop-fechar') { fecharLeve2Popup(); }
+    else if (acao === 'leve2pop-checkout') { fecharLeve2Popup(); navegar('/checkout'); }
     else if (acao === 'qtd') { alterarQtd(el.dataset.sku, Number(el.dataset.delta)); geracao++; viewCarrinho(); }
     else if (acao === 'remover') { removerDoCarrinho(el.dataset.sku); geracao++; viewCarrinho(); }
     else if (acao === 'usar-cupom-1a') {
@@ -2872,6 +2944,7 @@
     document.getElementById('lupa').addEventListener('click', function (e) { if (e.target === e.currentTarget) lupaFechar(); });
   })();
   document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.getElementById('leve2pop')) { fecharLeve2Popup(); return; }
     if (e.key === 'Escape' && document.getElementById('popup-1a')) { fecharPopup1a(); return; }
     if (e.key === 'Escape' && document.getElementById('pesquisa-lente')) { fecharPesquisaLente(); return; }
     if (!lupa.aberta) return;

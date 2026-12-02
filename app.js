@@ -444,7 +444,7 @@
   // 1º acesso: quem nunca viu o pop-up, não comprou e não está com cupom. Fora do carrinho/pagamento/conta.
   function agendarPopup1a(nav) {
     if (!POPUP_1A.ativo || ler('sa_popup_cupom', null) || jaComprou() || estado.cupom) return;
-    if (/^(carrinho|checkout|pix|conta)$/.test(nav || '') || /^\/(checkout|pix|carrinho|conta|admin)/.test(location.pathname)) return;
+    if (/^(carrinho|checkout|pix|conta|kits)$/.test(nav || '') || /^\/(checkout|pix|carrinho|conta|admin|kits)/.test(location.pathname)) return;   // kits: o cupom não acumula
     new Image().src = imagemPopup1a();   // baixa a arte antes de abrir
     estado.timers.push(setTimeout(abrirPopup1a, POPUP_1A.esperaMs));
   }

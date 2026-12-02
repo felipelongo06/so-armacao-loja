@@ -990,3 +990,14 @@ body[data-tela="pagamento"] .wa-botao, body[data-tela="pagamento"] .wa-painel { 
 .kit-selo strong { color: var(--laranja); }
 .kit-dica { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; }
 .kit-dica div { display: grid; }
+
+/* Kits prontos (02/12/2026) */
+.kits-prontos-tit { font-size: clamp(28px, 5vw, 40px); margin-top: 36px; }
+.kits-prontos-sub { color: var(--texto-suave); margin: 2px 0 14px; }
+.kit-pronto { position: relative; text-decoration: none; color: inherit; }
+.kit-pronto .badge { position: absolute; top: 8px; left: 8px; z-index: 1; }
+.kits-montar .kits-prontos { margin-bottom: 26px; }
+.kit-pronto-fecha { display: grid; gap: 18px; align-items: center; margin-bottom: 10px; }
+@media (min-width: 820px) { .kit-pronto-fecha { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .kit-pronto-fecha .kit-fecha { margin: 0; } }
+.kit-pronto-foto { margin: 0; background: var(--branco); border: 1px solid var(--creme-2); border-radius: var(--raio); padding: 12px; }
+.kit-pronto-foto img { display: block; width: 100%; max-width: 440px; margin: 0 auto; aspect-ratio: 1 / 1; object-fit: contain; }

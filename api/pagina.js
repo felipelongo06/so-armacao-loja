@@ -318,6 +318,53 @@ function paginaProduto(cat, codigo, cor) {
   };
 }
 
+// --- kits prontos (/kits/:kit/:slug): lista em cat.regras.kit.fixos, foto em /kit-fotos/ ---
+const KITS_NOMES = { '2-oculos-de-sol': ['Kit 2 óculos de sol', '2 óculos de sol'], '2-armacoes-de-grau': ['Kit 2 armações de grau', '2 armações de grau'], 'grau-e-sol': ['Kit 1 armação de grau + 1 óculos de sol', '1 de grau + 1 de sol'] };
+function nomeModeloKit(nome) {
+  const p = String(nome || '').split(' ');
+  let k = 0;
+  while (k < p.length - 1 && /^(óculos|oculos|de|sol)$/i.test(p[k])) k++;
+  return p[k] === 'Monte' && p[k + 1] === 'Carlo' ? 'Monte Carlo' : p[k];
+}
+function paginaKitPronto(cat, tipoKit, chave) {
+  const k = cat?.regras?.kit;
+  const f = (k?.fixos || []).find((x) => x.kit === tipoKit && x.slug === chave);
+  const itens = f ? f.skus.map((s) => acharProduto(cat, s)) : [];
+  if (!f || !KITS_NOMES[tipoKit] || itens.some((a) => !a?.variacao)) return null;
+  const preco = Number(k.preco) || 119.9;
+  const soma = Math.round(itens.reduce((t, a) => t + Number(a.variacao.preco || 0), 0) * 100) / 100;
+  const estoque = Math.min(...itens.map((a) => Number(a.variacao.estoque) || 0));
+  const nome = itens.map((a) => nomeModeloKit(a.produto.nome)).join(' + ');
+  const [tipoNome, curto] = KITS_NOMES[tipoKit];
+  const caminho = `/kits/${tipoKit}/${f.slug}`;
+  const imagem = `${SITE}/kit-fotos/${f.id.toLowerCase()}.jpg`;
+  const temGrau = itens.some((a) => (a.variacao.tipo || a.produto.tipo) !== 'sol');
+  const pecas = itens.map((a) => `${a.produto.nome} ${a.variacao.cor || ''}`.trim());
+  const desc = `Kit com ${pecas.join(' e ')}: os 2 por ${fmt(preco)} (avulso sairia ${fmt(soma)}).` +
+    (temGrau ? ' A armação de grau vem sem lentes: leve à ótica da sua preferência com a sua receita.' : '') + ' Nota fiscal e troca grátis em até 7 dias úteis.';
+  const trilha = [['Início', '/'], ['Kits', '/kits'], [curto, `/kits/${tipoKit}`], [nome, null]];
+  const corpo = '<section class="secao kits-montar"><div class="container">' + migalhas(trilha) +
+    `<h1 class="display kit-tit">${h(tipoNome)} ${h(nome)} por ${h(fmt(preco))}</h1>` +
+    `<figure class="ssr-foto"><img src="/kit-fotos/${h(f.id.toLowerCase())}.jpg" alt="${h('Kit ' + pecas.join(' e '))}" width="1200" height="1200"></figure>` +
+    '<ul class="ssr-lista">' + itens.map((a) => `<li><a href="${h(a.variacao.url || urlProduto(a.produto))}" data-link>${h(a.produto.nome)}</a> <span>${h(a.variacao.cor || '')} · avulso ${h(fmt(a.variacao.preco))}</span></li>`).join('') + '</ul>' +
+    `<div class="kit-fecha"><p>Avulso: <s>${h(fmt(soma))}</s></p><p class="kit-fecha-preco">Kit: <strong>${h(fmt(preco))}</strong></p><p class="kit-fecha-eco">Você economiza ${h(fmt(Math.round((soma - preco) * 100) / 100))}</p></div>` +
+    `<p>${h(desc)}</p><p><a href="/kits/${h(tipoKit)}" data-link>Prefere outros modelos? Monte o seu kit →</a></p>` +
+    '</div></section>';
+  const ld = [{
+    '@context': 'https://schema.org', '@type': 'Product',
+    name: `${tipoNome} ${nome}`, sku: f.id, description: desc, image: [imagem, ...itens.map((a) => foto(a.variacao.imagem || a.produto.imagem)).filter(Boolean)],
+    brand: { '@type': 'Brand', name: 'Só Armação' },
+    offers: {
+      '@type': 'Offer', url: SITE + caminho, priceCurrency: 'BRL', price: preco.toFixed(2),
+      priceSpecification: { '@type': 'UnitPriceSpecification', priceType: 'https://schema.org/StrikethroughPrice', price: soma.toFixed(2), priceCurrency: 'BRL' },
+      availability: estoque > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+      itemCondition: 'https://schema.org/NewCondition', seller: { '@type': 'Organization', name: 'Só Armação' },
+      shippingDetails: envio(cat), hasMerchantReturnPolicy: POLITICA_TROCA,
+    },
+  }, { '@context': 'https://schema.org', ...ldMigalhas(trilha) }];
+  return { status: 200, titulo: `${tipoNome} ${nome} por ${fmt(preco)} — Só Armação`, descricao: resumo(desc), caminho, imagem, ogType: 'product', ld, corpo };
+}
+
 function paginaHome(cat) {
   const l2 = pctLoja(cat);
   const min = precoMinimo(cat);
@@ -539,6 +586,7 @@ export async function GET(request) {
       : r === 'guias' ? paginaGuias()
       : r === 'guia' ? (paginaGuia(cat, chave) || naoAchou(`/guia/${chave}`, '/guia'))
       : r === 'produto' ? paginaProduto(cat, q.get('codigo'), q.get('cor'))
+      : r === 'kit' ? (paginaKitPronto(cat, q.get('kit'), chave) || naoAchou(`/kits/${q.get('kit')}/${chave}`, '/kits'))
       : r === 'modelos' ? paginaModelos(cat, ['sol', 'grau'].includes(q.get('tipo')) ? q.get('tipo') : null)
       : paginaHome(cat);
     return resposta(montar(pg), pg.status);

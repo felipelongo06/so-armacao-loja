@@ -23,12 +23,13 @@ const GUIAS_DATA = '2026-11-27'; // igual a api/pagina.js
 const LISTAS = (p) => p === '/' || p === '/modelos' || p.startsWith('/armacoes/');
 
 export async function GET() {
-  let produtos = [], atualizado = null;
+  let produtos = [], atualizado = null, kits = [];
   try {
     const r = await fetch(CATALOGO);
     if (!r.ok) throw new Error(`catalogo ${r.status}`);
     const cat = await r.json();
     produtos = cat.produtos || [];
+    kits = cat.regras?.kit?.fixos || [];
     atualizado = data(cat.atualizado_em);
   } catch (e) {
     console.error('[sitemap] catálogo indisponível, só páginas fixas:', e.message);
@@ -38,6 +39,11 @@ export async function GET() {
     const mod = LISTAS(p) ? atualizado : p.startsWith('/guia') ? GUIAS_DATA : null;
     return `<url><loc>${SITE}${p}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}</url>`;
   });
+  urls.push(`<url><loc>${SITE}/kits</loc>${atualizado ? `<lastmod>${atualizado}</lastmod>` : ''}</url>`);
+  for (const k of kits) {
+    urls.push(`<url><loc>${xml(`${SITE}/kits/${k.kit}/${k.slug}`)}</loc>${atualizado ? `<lastmod>${atualizado}</lastmod>` : ''}` +
+      `<image:image><image:loc>${xml(`${SITE}/kit-fotos/${String(k.id).toLowerCase()}.jpg`)}</image:loc></image:image></url>`);
+  }
   for (const p of produtos) {
     // Produto sempre com a barra no fim (é a canonical; sem barra leva 301).
     const caminho = String(p.url || `/p/${encodeURIComponent(p.codigo)}/`).split('?')[0].replace(/\/?$/, '/');

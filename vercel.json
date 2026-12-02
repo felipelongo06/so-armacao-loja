@@ -104,6 +104,14 @@
       "destination": "/app.html"
     },
     {
+      "source": "/kits/:kit/:pronto",
+      "destination": "/api/pagina?r=kit&kit=:kit&slug=:pronto"
+    },
+    {
+      "source": "/kits/:kit/:pronto/",
+      "destination": "/api/pagina?r=kit&kit=:kit&slug=:pronto"
+    },
+    {
       "source": "/kits",
       "destination": "/app.html"
     },

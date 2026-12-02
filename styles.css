@@ -962,7 +962,9 @@ body[data-tela="pagamento"] .wa-botao, body[data-tela="pagamento"] .wa-painel { 
 .kit-mais { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--laranja); color: var(--verde-escuro); font-family: var(--display); font-size: 20px; }
 .kit-card-info { padding: 12px 16px 18px; display: grid; gap: 10px; border-top: 1px solid var(--creme-2); }
 .kit-card-info h2 { font-size: 26px; line-height: 1.05; text-transform: uppercase; }
-.kit-etiqueta { justify-self: start; }
+.kit-etiqueta { justify-self: start; margin-top: 0; padding: 8px 18px 8px 30px; }
+.kit-etiqueta small { font-size: 12px; }
+.kit-etiqueta strong { font-size: 40px; }
 .kits-nota { color: var(--texto-suave); font-size: 14px; margin-top: 18px; text-align: center; }
 .kits-montar .kit-tit { font-size: clamp(30px, 6vw, 48px); margin-bottom: 4px; }
 .kit-slots { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: center; margin: 16px 0 22px; }

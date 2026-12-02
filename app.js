@@ -58,9 +58,21 @@
     var parte = document.cookie.split('; ').find(function (c) { return c.indexOf(alvo) === 0; });
     return parte ? decodeURIComponent(parte.slice(alvo.length)) : '';
   }
+  // Identificador do GA4 deste navegador. 1º o cookie _ga; sem ele (ex.: navegador do app do
+  // Instagram, que às vezes não deixa ler o cookie), o que o próprio gtag informa (gtag('get')).
+  // Sem nenhum dos dois, o servidor mandaria a compra com um id avulso e o GA4 não ligaria à visita.
+  var gaDoGtag = { cid: '', sid: '' };
+  function pedirIdsGa() {
+    try {
+      if (typeof window.gtag !== 'function') return;
+      window.gtag('get', 'G-TMYDVM5TM1', 'client_id', function (v) { if (v) gaDoGtag.cid = String(v); });
+      window.gtag('get', 'G-TMYDVM5TM1', 'session_id', function (v) { if (v) gaDoGtag.sid = String(v); });
+    } catch (e) {}
+  }
+  pedirIdsGa();
   function gaClientId() {
     var p = cookie('_ga').split('.');
-    return p.length >= 4 ? p.slice(-2).join('.') : '';
+    return p.length >= 4 ? p.slice(-2).join('.') : gaDoGtag.cid;
   }
   // ID da sessão do GA4 (cookie _ga_<contêiner>). Vai no checkout pro servidor mandar a
   // compra na MESMA sessão do clique no anúncio — sem isso o GA4 (e a conversão importada
@@ -77,7 +89,7 @@
   function gaSessionId() {
     var partes = cookie('_ga_TMYDVM5TM1').split('.');
     var m = /^s?(\d+)/.exec(partes[2] || '');
-    return m ? m[1] : '';
+    return m ? m[1] : gaDoGtag.sid;
   }
   var toastTimer = null;
   function toast(html, ms) {
@@ -1675,6 +1687,7 @@
 
   function viewCheckout() {
     titulo('Finalizar pedido');
+    pedirIdsGa();   // garante o id do GA4 antes do "Pagar" (se o cookie não estiver legível)
     if (!estado.carrinho.length) { navegar('/carrinho', true); return; }
     var f = estado.form || {};
     if (!f.cep && estado.cep) f.cep = estado.cep;

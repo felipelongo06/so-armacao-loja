@@ -183,7 +183,8 @@
     catalogo: null,        // resposta do /api/catalogo
     porCodigo: {},         // codigo (maiúsculo) -> produto
     porSku: {},            // sku (maiúsculo) -> { produto, variacao }
-    regras: { desconto_pct: 30, leve2_pct: 0, max_unidades: 20 },
+    // kit: padrão até o catálogo (ou um catálogo antigo guardado no navegador) trazer a regra do servidor.
+    regras: { desconto_pct: 30, leve2_pct: 0, max_unidades: 20, kit: { preco: 119.9, minimo_unidade: 60, unidades: 2, acumula_cupom: false } },
     precoMinimo: null,
     carrinho: ler('sa_cart_v2', []),
     cep: ler('sa_cep', ''),

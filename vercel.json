@@ -104,6 +104,22 @@
       "destination": "/app.html"
     },
     {
+      "source": "/kits",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/kits/",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/kits/:kit",
+      "destination": "/app.html"
+    },
+    {
+      "source": "/kits/:kit/",
+      "destination": "/app.html"
+    },
+    {
       "source": "/pedido/:id",
       "destination": "/app.html"
     },

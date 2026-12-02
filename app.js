@@ -653,6 +653,7 @@
     { re: /^\/confirmacao\/?$/, view: viewConfirmacao, nav: 'carrinho' },
     { re: /^\/pedido\/(SA-[A-Za-z0-9]+-[A-Za-z0-9]{4})\/?$/, view: viewAcompanhar, nav: 'conta', semCatalogo: true },
     { re: /^\/ajuda\/?$/, view: viewAjuda, nav: 'ajuda' },
+    { re: /^\/kits(?:\/([a-z0-9-]+))?\/?$/, view: viewKits, nav: 'kits' },
     { re: /^\/armacoes\/([a-z0-9-]+)\/?$/, view: viewCategoria, nav: 'modelos' },
     { re: /^\/guia\/?$/, view: viewGuias, nav: 'ajuda' },
     { re: /^\/guia\/([a-z0-9-]+)\/?$/, view: viewGuia, nav: 'ajuda' },
@@ -997,6 +998,7 @@
         '<div class="hero-foto"><picture><source media="(min-width: 1024px)" srcset="/hero-desktop.webp" width="1278" height="1230"><img src="/hero.webp" alt="" width="640" height="1136" fetchpriority="high"></picture></div>' +
       '</div></section>' +
       '<div class="fita"></div>' +
+      (regraKit() ? '<a class="kit-banner" href="/kits" data-link><div class="container"><span class="oferta2-selo">Kit</span><strong>2 óculos por ' + h(fmt(precoKit())) + '</strong><span>2 de sol, 2 de grau ou 1 de cada · frete grátis</span><span class="kit-banner-cta">Montar kit →</span></div></a>' : '') +
       '<section class="beneficios"><div class="container">' +
         beneficio('qualidade', 'A melhor qualidade') + beneficio('preco', 'O menor preço') + beneficio('online', '100% online, 0% vitrine') + beneficio('troca', 'Troca grátis em até 7 dias úteis') +
       '</div></section>' +
@@ -1190,7 +1192,8 @@
           '<div><span class="card-linha">' + h(p.formato || 'Armação') + (rotuloTipo(p, v) ? ' · ' + h(rotuloTipo(p, v)) : '') + (p.marca ? ' · ' + h(p.marca) : '') + '</span><h1 class="display">' + SA.h1Produto(p, v) + '</h1></div>' +
           '<div class="preco-bloco">' + riscado(v, true) + '<span class="valor">' + h(fmt(v.preco)) + '<small>no Pix</small></span>' +
             (pctDesconto() ? '<span class="segunda">' + pctDesconto() + '% OFF em todos os óculos, em qualquer quantidade</span>' : '') +
-            '<span class="parcelas">ou no cartão em até 6x</span></div>' +
+            '<span class="parcelas">ou no cartão em até 6x</span>' +
+            (!esgotado && elegivelKit(v) ? '<a class="kit-selo" href="/kits" data-link>Entra no <strong>Kit 2 por ' + h(fmt(precoKit())) + '</strong> →</a>' : '') + '</div>' +
         '</div>' +
         galeriaHtml(fotos, p.nome + (v.cor ? ' ' + v.cor : ''), esgotado ? '<span class="badge esgotado">Esgotado</span>' : (v.estoque <= 5 ? '<span class="badge">' + rotuloEstoque(v.estoque) + '</span>' : '')) +
         '<div class="produto-info">' +
@@ -1591,6 +1594,7 @@
     return '<div class="resumo-linha"><span>Subtotal (' + r.unidades + ' ' + (r.unidades === 1 ? 'armação' : 'armações') + ')</span><span>' + h(fmt(subtotalPago)) + '</span></div>' +
       (r.desconto > 0 ? '<div class="resumo-linha desconto"><span>Você economiza ' + (r.desconto_pct || pctDesconto()) + '% (já no preço)</span><span>' + h(fmt(r.desconto)) + '</span></div>' : '') +
       (r.desconto_primeira > 0 ? '<div class="resumo-linha desconto"><span>' + (r.cupom ? 'Cupom ' + h(r.cupom) : '1ª compra') + ' -' + r.desconto_primeira_pct + '%</span><span>-' + h(fmt(r.desconto_primeira)) + '</span></div>' : '') +
+      linhaKitHtml(r) +
       '<div class="resumo-linha"><span>Frete' + (r.frete_titulo ? ' · ' + h(r.frete_titulo) : '') + (r.frete_prazo ? ' <small>(' + h(r.frete_prazo) + ')</small>' : '') + '</span><span>' + (r.frete == null ? 'informe o CEP' : (r.frete === 0 ? (r.frete_economia > 0 ? '<s>' + h(fmt(r.frete_economia)) + '</s> ' : '') + '<strong class="verde">grátis</strong>' : h(fmt(r.frete)))) + '</span></div>' +
       '<div class="resumo-linha total"><span>Total</span><span class="num">' + h(fmt(r.total)) + '</span></div>';
   }
@@ -1636,7 +1640,7 @@
               '</div></div>';
           }).join('') + '</div>' +
           (erro ? '<div class="aviso erro" style="margin-top:10px">' + h(erro) + '</div>' : '') +
-          '<div style="margin-top:12px">' + ofertaLeve2Html(resumo && resumo.resumo) + '</div>' +
+          '<div style="margin-top:12px">' + dicaKitHtml(resumo && resumo.resumo) + ofertaLeve2Html(resumo && resumo.resumo) + '</div>' +
         '</div>' +
         '<div class="painel"><h2 class="display">Resumo</h2>' +
           '<form class="cep-linha" data-action="cep"><div class="campo"><label for="cep">CEP pra calcular o frete</label><input id="cep" name="cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" value="' + h(estado.cep) + '" maxlength="9"></div><button class="btn btn-verde" type="submit" style="align-self:end">OK</button></form>' +
@@ -2783,6 +2787,152 @@
   var SA = window.SA_CONTEUDO;
   var PAGINAS = SA.paginas;
   // Páginas de categoria (/armacoes/...) e guias (/guia/...): textos em conteudo.js.
+  // ---------------------------------------------------------------------------
+  // Kit 2 por R$ 119,90 (02/12/2026): 2 óculos de sol, 2 de grau ou 1 de grau + 1 de sol.
+  // Entra todo óculos que custa (já com o desconto da loja) regras.kit.minimo_unidade ou mais
+  // (R$ 60): qualquer par soma mais que o kit. Quem cobra é o servidor (/api/cotar): ele forma
+  // os kits sozinho com os óculos do carrinho. Não acumula com cupom.
+  // ---------------------------------------------------------------------------
+  var KITS = [
+    { slug: '2-oculos-de-sol', t: 'Kit 2 óculos de sol', curto: '2 óculos de sol', tipos: ['sol', 'sol'] },
+    { slug: '2-armacoes-de-grau', t: 'Kit 2 armações de grau', curto: '2 armações de grau', tipos: ['grau', 'grau'] },
+    { slug: 'grau-e-sol', t: 'Kit 1 armação de grau + 1 óculos de sol', curto: '1 de grau + 1 de sol', tipos: ['grau', 'sol'] }
+  ];
+  function regraKit() { return estado.regras && estado.regras.kit && estado.regras.kit.preco > 0 ? estado.regras.kit : null; }
+  function precoKit() { var k = regraKit(); return k ? k.preco : 119.9; }
+  function elegivelKit(v) { var k = regraKit(); return !!(k && v && v.preco >= k.minimo_unidade); }
+  function tipoDaCor(p, v) { return (v && v.tipo) || p.tipo; }
+  function combinaTipo(t, quer) { return t === quer || t === 'grau-e-sol'; }
+  /** Cores em estoque que entram no kit, de um tipo (sol/grau), na ordem da loja. */
+  function coresDoKit(tipo) {
+    var out = [];
+    ((estado.catalogo && estado.catalogo.produtos) || []).forEach(function (p) {
+      (p.variacoes || []).slice().sort(function (a, b) { return (a.ordem || 0) - (b.ordem || 0); }).forEach(function (v) {
+        if (v.estoque > 0 && elegivelKit(v) && combinaTipo(tipoDaCor(p, v), tipo)) out.push({ p: p, v: v });
+      });
+    });
+    return out;
+  }
+  /** Maior economia possível num kit (pra vitrine dos kits). */
+  function economiaMaxKit(k) {
+    var a = coresDoKit(k.tipos[0]).map(function (x) { return x.v.preco; }).sort(function (x, y) { return y - x; });
+    var b = k.tipos[0] === k.tipos[1] ? a.slice(1) : coresDoKit(k.tipos[1]).map(function (x) { return x.v.preco; }).sort(function (x, y) { return y - x; });
+    if (!a.length || !b.length) return 0;
+    return Math.round((a[0] + b[0] - precoKit()) * 100) / 100;
+  }
+  function cardKitCor(x, acao) {
+    var img = foto(x.v.imagem || x.p.imagem);
+    return '<button type="button" class="kit-cor" data-action="' + acao + '" data-sku="' + h(x.v.sku) + '">' +
+      (img ? '<img src="' + h(img) + '" alt="" loading="lazy" width="300" height="300">' : '<span class="sem-foto">foto em breve</span>') +
+      '<span class="kit-cor-nome">' + h(x.p.nome) + '</span><span class="kit-cor-cor">' + h(x.v.cor || '') + '</span>' +
+      '<span class="kit-cor-preco">avulso <s>' + h(fmt(x.v.preco)) + '</s></span></button>';
+  }
+  function viewKits(m) {
+    if (!regraKit()) { titulo('Kits'); app.innerHTML = '<div class="container institucional"><h1 class="display">Os kits voltam em breve.</h1><p><a href="/modelos" data-link>Ver todos os modelos →</a></p></div>'; return; }
+    var kit = m && m[1] ? KITS.filter(function (k) { return k.slug === m[1]; })[0] : null;
+    if (m && m[1] && !kit) { navegar('/kits', true); return; }
+    if (!kit) return vitrineKits();
+    montarKit(kit);
+  }
+  function vitrineKits() {
+    titulo('Kits 2 óculos por ' + fmt(precoKit()), 'Monte seu kit com 2 óculos por ' + fmt(precoKit()) + ': 2 de sol, 2 armações de grau ou 1 de grau + 1 de sol. Frete grátis no Econômico.');
+    app.innerHTML = '<section class="secao kits"><div class="container">' +
+      '<div class="kits-topo"><span class="oferta2-selo">Kit</span><h1 class="display">2 óculos por ' + h(fmt(precoKit())) + '</h1>' +
+      '<p>Você escolhe os 2 modelos e as cores. Frete grátis no Econômico' + (unidadesLeve2() ? '' : '') + '. Armações de grau vão sem lente: é só levar na sua ótica.</p></div>' +
+      '<div class="kits-lista">' + KITS.map(function (k) {
+        var a = coresDoKit(k.tipos[0])[0], b = coresDoKit(k.tipos[1]).filter(function (x) { return !a || x.p.codigo !== a.p.codigo; })[0];
+        var eco = economiaMaxKit(k);
+        return '<a class="kit-card" href="/kits/' + k.slug + '" data-link>' +
+          '<div class="kit-card-fotos">' + [a, b].map(function (x) { var img = x && foto(x.v.imagem || x.p.imagem); return img ? '<img src="' + h(img) + '" alt="" loading="lazy" width="300" height="300">' : ''; }).join('<span class="kit-mais">+</span>') + '</div>' +
+          '<strong class="kit-card-tit">' + h(k.curto) + '</strong>' +
+          '<span class="kit-card-preco">' + h(fmt(precoKit())) + ' <small>os 2</small></span>' +
+          (eco > 0 ? '<span class="kit-card-eco">economize até ' + h(fmt(eco)) + '</span>' : '') +
+          '<span class="btn btn-laranja btn-bloco">Montar meu kit →</span></a>';
+      }).join('') + '</div>' +
+      '<p class="kits-nota">Valem os óculos a partir de ' + h(fmt(regraKit().minimo_unidade)) + '. O kit não acumula com cupom. Com 4 óculos, são 2 kits.</p>' +
+      '</div></section>';
+    track('view_promotion', { promotion_id: 'kit_2', promotion_name: 'Kit 2 por ' + fmt(precoKit()) });
+  }
+  function montarKit(kit) {
+    var esc = estado.kitEscolha && estado.kitEscolha.slug === kit.slug ? estado.kitEscolha : (estado.kitEscolha = { slug: kit.slug, skus: [] });
+    var escolhidos = esc.skus.map(function (s) { return estado.porSku[String(s).toUpperCase()]; }).filter(function (a) { return a && a.variacao && a.variacao.estoque > 0; });
+    esc.skus = escolhidos.map(function (a) { return a.variacao.sku; });
+    var passo = escolhidos.length;
+    titulo(kit.t + ' por ' + fmt(precoKit()));
+    var topo = '<nav class="migalhas" aria-label="Você está em"><a href="/" data-link>Início</a> › <a href="/kits" data-link>Kits</a> › <span>' + h(kit.curto) + '</span></nav>' +
+      '<h1 class="display kit-tit">' + h(kit.t) + ' por ' + h(fmt(precoKit())) + '</h1>';
+    var slots = kit.tipos.map(function (tp, i) {
+      var a = escolhidos[i];
+      var rot = (i + 1) + 'º · ' + (tp === 'sol' ? 'óculos de sol' : 'armação de grau');
+      if (!a) return '<div class="kit-slot' + (i === passo ? ' atual' : '') + '"><span class="kit-slot-n">' + h(rot) + '</span><span class="kit-slot-vazio">' + (i === passo ? 'escolha abaixo' : 'depois') + '</span></div>';
+      var img = foto(a.variacao.imagem || a.produto.imagem);
+      return '<div class="kit-slot ok">' + (img ? '<img src="' + h(img) + '" alt="">' : '') + '<div><span class="kit-slot-n">' + h(rot) + '</span><strong>' + h(a.produto.nome) + '</strong><span>' + h(a.variacao.cor || '') + '</span>' +
+        '<button type="button" class="link" data-action="kit-trocar" data-i="' + i + '">trocar</button></div></div>';
+    }).join('<span class="kit-mais">+</span>');
+    var corpo;
+    if (passo >= 2) {
+      var soma = Math.round((escolhidos[0].variacao.preco + escolhidos[1].variacao.preco) * 100) / 100;
+      corpo = '<div class="kit-fecha"><p>Avulso: <s>' + h(fmt(soma)) + '</s></p><p class="kit-fecha-preco">Kit: <strong>' + h(fmt(precoKit())) + '</strong></p>' +
+        '<p class="kit-fecha-eco">Você economiza ' + h(fmt(Math.round((soma - precoKit()) * 100) / 100)) + ' + frete grátis no Econômico</p>' +
+        '<button type="button" class="btn btn-laranja btn-bloco" data-action="kit-add">Adicionar kit ao carrinho</button></div>';
+    } else {
+      var tipo = kit.tipos[passo];
+      var lista = coresDoKit(tipo).filter(function (x) { return passo === 0 || x.v.sku !== esc.skus[0] || x.v.estoque > 1; });
+      corpo = '<h2 class="kit-passo">' + (passo === 0 ? 'Escolha o 1º: ' : 'Agora o 2º: ') + (tipo === 'sol' ? 'óculos de sol' : 'armação de grau') + ' <small>(' + lista.length + ' opções)</small></h2>' +
+        '<div class="kit-grade">' + lista.map(function (x) { return cardKitCor(x, 'kit-escolher'); }).join('') + '</div>';
+    }
+    app.innerHTML = '<section class="secao kits"><div class="container">' + topo + '<div class="kit-slots">' + slots + '</div>' + corpo +
+      '<p class="kits-nota">Armações de grau vão sem lente. O kit não acumula com cupom.</p></div></section>';
+  }
+  function kitAcao(acao, el) {
+    var kit = KITS.filter(function (k) { return estado.kitEscolha && k.slug === estado.kitEscolha.slug; })[0];
+    if (!kit) return;
+    var esc = estado.kitEscolha;
+    if (acao === 'kit-escolher') {
+      if (esc.skus.length < 2) esc.skus.push(el.dataset.sku);
+      montarKit(kit);
+      var alvo = document.querySelector('.kit-slots'); if (alvo) window.scrollTo({ top: alvo.getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
+    } else if (acao === 'kit-trocar') {
+      esc.skus = esc.skus.slice(0, Number(el.dataset.i));
+      montarKit(kit);
+    } else if (acao === 'kit-add') {
+      var itens = esc.skus.map(function (s) { return estado.porSku[String(s).toUpperCase()]; });
+      if (itens.length !== 2 || itens.some(function (a) { return !a || !a.variacao; })) return;
+      if (unidadesCarrinho() + 2 > (estado.regras.max_unidades || 20)) { toast('Máximo de ' + estado.regras.max_unidades + ' unidades por pedido.'); return; }
+      for (var i = 0; i < itens.length; i++) {
+        var v = itens[i].variacao, p = itens[i].produto;
+        var atual = estado.carrinho.find(function (c) { return c.sku === v.sku; });
+        var precisa = (atual ? atual.qty : 0) + esc.skus.filter(function (s) { return s === v.sku; }).length - (i === 1 && esc.skus[0] === esc.skus[1] ? 1 : 0);
+        if (v.estoque != null && precisa > v.estoque) { toast('Essa cor acabou de esgotar. Escolha outra.'); return; }
+      }
+      itens.forEach(function (a) {
+        var v = a.variacao, p = a.produto;
+        var atual = estado.carrinho.find(function (c) { return c.sku === v.sku; });
+        if (atual) atual.qty++; else estado.carrinho.push({ sku: v.sku, qty: 1, codigo: p.codigo, nome: p.nome, cor: v.cor, preco: v.preco, imagem: v.imagem || p.imagem });
+      });
+      salvarCarrinho();
+      track('add_to_cart', { value: precoKit(), items: itens.map(function (a) { return itemGA(a.produto, a.variacao, 1); }), origem: 'kit', rotulo: kit.slug });
+      if (window.gtag) window.gtag('event', 'select_promotion', { promotion_id: 'kit_2', promotion_name: 'Kit 2 por ' + fmt(precoKit()), creative_slot: kit.slug });
+      estado.kitEscolha = null;
+      navegar('/carrinho');
+    }
+  }
+  /** Linha do kit no resumo (carrinho e checkout). */
+  function linhaKitHtml(r) {
+    if (!r || !(r.kits > 0)) return '';
+    return '<div class="resumo-linha desconto"><span>Kit 2 por ' + h(fmt(precoKit())) + (r.kits > 1 ? ' ×' + r.kits : '') + '</span><span>-' + h(fmt(r.kit_desconto)) + '</span></div>';
+  }
+  /** No carrinho: falta 1 óculos de R$ 60+ pra virar kit. */
+  function dicaKitHtml(r) {
+    var k = regraKit();
+    if (!k || !r) return '';
+    var noKit = 0, elegiveis = 0;
+    Object.keys(r.kit_unidades || {}).forEach(function (s) { noKit += r.kit_unidades[s]; });
+    (r.itens || []).forEach(function (i) { if (i.preco_final >= k.minimo_unidade) elegiveis += i.qty; });
+    if (r.kits > 0) return '<div class="oferta2 oferta2-ok" role="status"><span class="oferta2-check">✓</span><div><strong>' + (r.kits > 1 ? r.kits + ' kits' : 'Kit') + ' 2 por ' + h(fmt(k.preco)) + ' aplicado!</strong><span>Você economizou ' + h(fmt(r.kit_desconto)) + ' a mais no kit.</span></div></div>';
+    if (elegiveis - noKit === 1) return '<a class="oferta2 kit-dica" href="/kits" data-link><span class="oferta2-selo">Kit</span><div><strong>Leve mais 1 óculos e pague ' + h(fmt(k.preco)) + ' nos 2</strong><span>Vale pra óculos a partir de ' + h(fmt(k.minimo_unidade)) + ' · Montar kit →</span></div></a>';
+    return '';
+  }
   function viewCategoria(m) {
     var cat = SA.categorias[m[1]];
     if (!cat) { naoIndexar(true); titulo('Página não encontrada'); app.innerHTML = '<div class="container institucional"><h1 class="display">Essa página não existe.</h1><p><a href="/modelos" data-link>Ver todos os modelos →</a></p></div>'; return; }
@@ -2880,6 +3030,7 @@
       if (a) adicionarAoCarrinho(a.produto, a.variacao, acao === 'adicionar');
     }
     else if (acao === 'leve2-add') { adicionarLeve2(el.dataset.sku, el.dataset.rotulo); }
+    else if (acao === 'kit-escolher' || acao === 'kit-trocar' || acao === 'kit-add') { kitAcao(acao, el); }
     else if (acao === 'leve2pop-fechar') { fecharLeve2Popup(); }
     else if (acao === 'leve2pop-checkout') { fecharLeve2Popup(); navegar('/checkout'); }
     else if (acao === 'qtd') { alterarQtd(el.dataset.sku, Number(el.dataset.delta)); geracao++; viewCarrinho(); }

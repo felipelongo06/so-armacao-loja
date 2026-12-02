@@ -939,3 +939,46 @@ body[data-tela="pagamento"] .wa-botao, body[data-tela="pagamento"] .wa-painel { 
 
 /* Cor do modelo no H1 da página de produto (nome + cor no mesmo título) */
 .h1-cor { display: block; font-size: .5em; letter-spacing: .02em; margin-top: 4px; opacity: .8; }
+
+/* Kit 2 por R$ 119,90 (02/12/2026) */
+.nav-kits { color: var(--laranja, #E5741A) !important; font-weight: 700; }
+.kit-banner { display: block; background: #1E3A2B; color: #FBF6EC; text-decoration: none; padding: 14px 0; }
+.kit-banner .container { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.kit-banner strong { font-size: 20px; }
+.kit-banner-cta { margin-left: auto; font-weight: 700; color: #F5A25D; }
+.kits .kits-topo { text-align: center; max-width: 640px; margin: 10px auto 24px; }
+.kits .kits-topo h1 { font-size: clamp(32px, 7vw, 56px); margin: 8px 0; }
+.kits-lista { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.kit-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 14px; background: #fff; border: 1px solid rgba(0,0,0,.08); text-decoration: none; color: inherit; }
+.kit-card-fotos { display: flex; align-items: center; gap: 6px; }
+.kit-card-fotos img { width: calc(50% - 12px); aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #f4efe4; }
+.kit-mais { font-size: 22px; font-weight: 700; color: #E5741A; }
+.kit-card-tit { font-size: 18px; margin-top: 6px; }
+.kit-card-preco { font-size: 26px; font-weight: 800; color: #1E3A2B; }
+.kit-card-preco small { font-size: 14px; font-weight: 600; }
+.kit-card-eco { color: #2E7D4F; font-weight: 700; font-size: 14px; }
+.kit-card .btn { margin-top: auto; }
+.kits-nota { text-align: center; color: #6b6b6b; font-size: 14px; margin-top: 18px; }
+.kit-tit { font-size: clamp(26px, 5vw, 40px); }
+.kit-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 18px; }
+.kit-slot { flex: 1 1 220px; display: flex; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; border: 2px dashed rgba(0,0,0,.15); background: #fff; min-height: 76px; }
+.kit-slot.atual { border-color: #E5741A; }
+.kit-slot.ok { border-style: solid; border-color: #2E7D4F; }
+.kit-slot img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
+.kit-slot div { display: flex; flex-direction: column; font-size: 14px; }
+.kit-slot-n { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #6b6b6b; font-weight: 700; }
+.kit-slot-vazio { color: #6b6b6b; margin-left: 6px; }
+.kit-passo { font-size: 20px; margin: 6px 0 12px; }
+.kit-passo small { font-weight: 400; color: #6b6b6b; font-size: 14px; }
+.kit-grade { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.kit-cor { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px; border-radius: 12px; border: 1px solid rgba(0,0,0,.1); background: #fff; cursor: pointer; font: inherit; color: inherit; }
+.kit-cor:hover, .kit-cor:focus-visible { border-color: #E5741A; outline: none; }
+.kit-cor img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #f4efe4; }
+.kit-cor-nome { font-weight: 700; font-size: 14px; }
+.kit-cor-cor, .kit-cor-preco { font-size: 13px; color: #6b6b6b; }
+.kit-fecha { max-width: 420px; margin: 10px auto; text-align: center; background: #fff; border-radius: 14px; padding: 20px; border: 1px solid rgba(0,0,0,.08); }
+.kit-fecha-preco strong { font-size: 32px; color: #1E3A2B; }
+.kit-fecha-eco { color: #2E7D4F; font-weight: 700; }
+.kit-selo { display: inline-block; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #FDEBDC; color: #9A4A10; text-decoration: none; font-size: 14px; }
+.kit-dica { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; }
+.kit-dica div { display: flex; flex-direction: column; }

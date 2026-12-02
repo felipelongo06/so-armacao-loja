@@ -940,45 +940,51 @@ body[data-tela="pagamento"] .wa-botao, body[data-tela="pagamento"] .wa-painel { 
 /* Cor do modelo no H1 da página de produto (nome + cor no mesmo título) */
 .h1-cor { display: block; font-size: .5em; letter-spacing: .02em; margin-top: 4px; opacity: .8; }
 
-/* Kit 2 por R$ 119,90 (02/12/2026) */
-.nav-kits { color: var(--laranja, #E5741A) !important; font-weight: 700; }
-.kit-banner { display: block; background: #1E3A2B; color: #FBF6EC; text-decoration: none; padding: 14px 0; }
-.kit-banner .container { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.kit-banner strong { font-size: 20px; }
-.kit-banner-cta { margin-left: auto; font-weight: 700; color: #F5A25D; }
-.kits .kits-topo { text-align: center; max-width: 640px; margin: 10px auto 24px; }
-.kits .kits-topo h1 { font-size: clamp(32px, 7vw, 56px); margin: 8px 0; }
-.kits-lista { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-.kit-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 14px; background: #fff; border: 1px solid rgba(0,0,0,.08); text-decoration: none; color: inherit; }
-.kit-card-fotos { display: flex; align-items: center; gap: 6px; }
-.kit-card-fotos img { width: calc(50% - 12px); aspect-ratio: 1; object-fit: cover; border-radius: 10px; background: #f4efe4; }
-.kit-mais { font-size: 22px; font-weight: 700; color: #E5741A; }
-.kit-card-tit { font-size: 18px; margin-top: 6px; }
-.kit-card-preco { font-size: 26px; font-weight: 800; color: #1E3A2B; }
-.kit-card-preco small { font-size: 14px; font-weight: 600; }
-.kit-card-eco { color: #2E7D4F; font-weight: 700; font-size: 14px; }
-.kit-card .btn { margin-top: auto; }
-.kits-nota { text-align: center; color: #6b6b6b; font-size: 14px; margin-top: 18px; }
-.kit-tit { font-size: clamp(26px, 5vw, 40px); }
-.kit-slots { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 18px; }
-.kit-slot { flex: 1 1 220px; display: flex; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; border: 2px dashed rgba(0,0,0,.15); background: #fff; min-height: 76px; }
-.kit-slot.atual { border-color: #E5741A; }
-.kit-slot.ok { border-style: solid; border-color: #2E7D4F; }
-.kit-slot img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; }
-.kit-slot div { display: flex; flex-direction: column; font-size: 14px; }
-.kit-slot-n { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #6b6b6b; font-weight: 700; }
-.kit-slot-vazio { color: #6b6b6b; margin-left: 6px; }
-.kit-passo { font-size: 20px; margin: 6px 0 12px; }
-.kit-passo small { font-weight: 400; color: #6b6b6b; font-size: 14px; }
-.kit-grade { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.kit-cor { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px; border-radius: 12px; border: 1px solid rgba(0,0,0,.1); background: #fff; cursor: pointer; font: inherit; color: inherit; }
-.kit-cor:hover, .kit-cor:focus-visible { border-color: #E5741A; outline: none; }
-.kit-cor img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #f4efe4; }
-.kit-cor-nome { font-weight: 700; font-size: 14px; }
-.kit-cor-cor, .kit-cor-preco { font-size: 13px; color: #6b6b6b; }
-.kit-fecha { max-width: 420px; margin: 10px auto; text-align: center; background: #fff; border-radius: 14px; padding: 20px; border: 1px solid rgba(0,0,0,.08); }
-.kit-fecha-preco strong { font-size: 32px; color: #1E3A2B; }
-.kit-fecha-eco { color: #2E7D4F; font-weight: 700; }
-.kit-selo { display: inline-block; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #FDEBDC; color: #9A4A10; text-decoration: none; font-size: 14px; }
+/* Kit 2 por R$ 119,90 (02/12/2026) — mesmo visual da loja: cartões retos, Anton, verde/laranja/creme */
+.nav-kits { color: var(--laranja) !important; }
+.kit-banner { display: block; background: var(--verde-escuro); color: var(--creme); text-decoration: none; padding: 12px 0; border-bottom: 4px solid var(--laranja); }
+.kit-banner .container { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.kit-banner strong { font-family: var(--display); font-size: 24px; font-weight: 400; text-transform: uppercase; letter-spacing: .5px; }
+.kit-banner-cta { margin-left: auto; font-family: var(--display); text-transform: uppercase; color: var(--laranja); letter-spacing: .5px; }
+.kits-hero { background: var(--verde-escuro); color: var(--creme); }
+.kits-hero .container { padding-top: 36px; padding-bottom: 36px; display: grid; gap: 14px; justify-items: start; }
+.kits-hero-selo { background: var(--laranja); color: var(--verde-escuro); font-family: var(--display); text-transform: uppercase; letter-spacing: .8px; padding: 4px 10px; border-radius: 2px; }
+.kits-hero h1 { font-size: clamp(40px, 9vw, 84px); line-height: .95; }
+.kits-hero h1 em { font-style: normal; color: var(--laranja); }
+.kits-passos { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; font-weight: 700; }
+.kits-passos li { display: flex; align-items: center; gap: 8px; }
+.kits-passos strong { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--creme); color: var(--verde-escuro); font-family: var(--display); font-weight: 400; }
+.kits-lista { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 820px) { .kits-lista { grid-template-columns: repeat(3, 1fr); gap: 20px; } }
+.kit-card-fotos { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: var(--branco); padding: 28px 10px 6px; }
+.kit-card-foto { aspect-ratio: 1 / 1; display: grid; place-items: center; }
+.kit-card-foto img { width: 100%; height: 100%; object-fit: contain; }
+.kit-mais { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--laranja); color: var(--verde-escuro); font-family: var(--display); font-size: 20px; }
+.kit-card-info { padding: 12px 16px 18px; display: grid; gap: 10px; border-top: 1px solid var(--creme-2); }
+.kit-card-info h2 { font-size: 26px; line-height: 1.05; text-transform: uppercase; }
+.kit-etiqueta { justify-self: start; }
+.kits-nota { color: var(--texto-suave); font-size: 14px; margin-top: 18px; text-align: center; }
+.kits-montar .kit-tit { font-size: clamp(30px, 6vw, 48px); margin-bottom: 4px; }
+.kit-slots { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: center; margin: 16px 0 22px; }
+@media (min-width: 720px) { .kit-slots { grid-template-columns: 1fr auto 1fr; } }
+.kit-slots > .kit-mais { justify-self: center; }
+.kit-slot { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: var(--raio); border: 2px dashed var(--creme-2); background: var(--branco); min-height: 84px; }
+.kit-slot.atual { border: 2px solid var(--laranja); }
+.kit-slot.ok { border: 2px solid var(--verde); }
+.kit-slot img { width: 96px; height: 64px; object-fit: contain; flex: none; }
+.kit-slot div { display: grid; gap: 1px; font-size: 14px; }
+.kit-slot-n { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: var(--verde); }
+.kit-slot-vazio { color: var(--texto-suave); }
+.kit-slot .link { justify-self: start; }
+.kit-passo { font-family: var(--display); font-weight: 400; text-transform: uppercase; font-size: 24px; margin: 4px 0 12px; }
+.kit-passo small { font-family: var(--texto-font); text-transform: none; font-size: 14px; color: var(--texto-suave); }
+.kit-cor { font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.kit-cor:focus-visible { outline: 3px solid var(--laranja); outline-offset: 2px; }
+.kit-cor-acao { margin-top: 6px; font-family: var(--display); text-transform: uppercase; letter-spacing: .5px; color: var(--laranja-escuro); }
+.kit-fecha { max-width: 440px; margin: 6px auto 10px; text-align: center; background: var(--branco); border: 1px solid var(--creme-2); border-radius: var(--raio); padding: 20px; display: grid; gap: 6px; }
+.kit-fecha-preco strong { font-family: var(--display); font-weight: 400; font-size: 44px; color: var(--verde-escuro); }
+.kit-fecha-eco { color: var(--verde); font-weight: 700; }
+.kit-selo { display: inline-block; margin-top: 8px; padding: 6px 10px; border-radius: 2px; background: var(--verde-escuro); color: var(--creme); text-decoration: none; font-size: 14px; }
+.kit-selo strong { color: var(--laranja); }
 .kit-dica { display: flex; gap: 10px; align-items: center; text-decoration: none; color: inherit; }
-.kit-dica div { display: flex; flex-direction: column; }
+.kit-dica div { display: grid; }

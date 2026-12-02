@@ -2823,10 +2823,11 @@
   }
   function cardKitCor(x, acao) {
     var img = foto(x.v.imagem || x.p.imagem);
-    return '<button type="button" class="kit-cor" data-action="' + acao + '" data-sku="' + h(x.v.sku) + '">' +
-      (img ? '<img src="' + h(img) + '" alt="" loading="lazy" width="300" height="300">' : '<span class="sem-foto">foto em breve</span>') +
-      '<span class="kit-cor-nome">' + h(x.p.nome) + '</span><span class="kit-cor-cor">' + h(x.v.cor || '') + '</span>' +
-      '<span class="kit-cor-preco">avulso <s>' + h(fmt(x.v.preco)) + '</s></span></button>';
+    return '<button type="button" class="card kit-cor" data-action="' + acao + '" data-sku="' + h(x.v.sku) + '">' +
+      '<div class="card-foto' + (img ? '' : ' sem-foto') + '">' + (img ? '<img src="' + h(img) + '" alt="" loading="lazy" width="400" height="400">' : 'foto em breve') + '</div>' +
+      '<div class="card-info"><span class="card-linha">' + h(x.p.formato || 'Armação') + '</span>' +
+      '<span class="card-nome">' + h(x.p.nome) + '</span><span class="card-cores">' + h(x.v.cor || '') + '</span>' +
+      '<span class="kit-cor-acao">Escolher</span></div></button>';
   }
   function viewKits(m) {
     if (!regraKit()) { titulo('Kits'); app.innerHTML = '<div class="container institucional"><h1 class="display">Os kits voltam em breve.</h1><p><a href="/modelos" data-link>Ver todos os modelos →</a></p></div>'; return; }
@@ -2837,20 +2838,24 @@
   }
   function vitrineKits() {
     titulo('Kits 2 óculos por ' + fmt(precoKit()), 'Monte seu kit com 2 óculos por ' + fmt(precoKit()) + ': 2 de sol, 2 armações de grau ou 1 de grau + 1 de sol. Frete grátis no Econômico.');
-    app.innerHTML = '<section class="secao kits"><div class="container">' +
-      '<div class="kits-topo"><span class="oferta2-selo">Kit</span><h1 class="display">2 óculos por ' + h(fmt(precoKit())) + '</h1>' +
-      '<p>Você escolhe os 2 modelos e as cores. Frete grátis no Econômico' + (unidadesLeve2() ? '' : '') + '. Armações de grau vão sem lente: é só levar na sua ótica.</p></div>' +
-      '<div class="kits-lista">' + KITS.map(function (k) {
+    var preco = h(fmt(precoKit())).replace(',', '<sup>,') + '</sup>';
+    app.innerHTML = '<section class="kits-hero"><div class="container">' +
+        '<span class="kits-hero-selo">Kit</span>' +
+        '<h1 class="display">2 óculos por <em>' + h(fmt(precoKit())) + '</em></h1>' +
+        '<ol class="kits-passos"><li><strong>1</strong>Escolha o kit</li><li><strong>2</strong>Escolha os 2 modelos e as cores</li><li><strong>3</strong>Pague ' + h(fmt(precoKit())) + ' com frete grátis no Econômico</li></ol>' +
+      '</div></section>' +
+      '<section class="secao"><div class="container"><div class="kits-lista">' + KITS.map(function (k) {
         var a = coresDoKit(k.tipos[0])[0], b = coresDoKit(k.tipos[1]).filter(function (x) { return !a || x.p.codigo !== a.p.codigo; })[0];
         var eco = economiaMaxKit(k);
-        return '<a class="kit-card" href="/kits/' + k.slug + '" data-link>' +
-          '<div class="kit-card-fotos">' + [a, b].map(function (x) { var img = x && foto(x.v.imagem || x.p.imagem); return img ? '<img src="' + h(img) + '" alt="" loading="lazy" width="300" height="300">' : ''; }).join('<span class="kit-mais">+</span>') + '</div>' +
-          '<strong class="kit-card-tit">' + h(k.curto) + '</strong>' +
-          '<span class="kit-card-preco">' + h(fmt(precoKit())) + ' <small>os 2</small></span>' +
-          (eco > 0 ? '<span class="kit-card-eco">economize até ' + h(fmt(eco)) + '</span>' : '') +
-          '<span class="btn btn-laranja btn-bloco">Montar meu kit →</span></a>';
+        var fotoKit = function (x) { var img = x && foto(x.v.imagem || x.p.imagem); return '<div class="kit-card-foto">' + (img ? '<img src="' + h(img) + '" alt="" loading="lazy" width="400" height="400">' : '') + '</div>'; };
+        return '<a class="card kit-card" href="/kits/' + k.slug + '" data-link>' +
+          (eco > 0 ? '<span class="badge">Economize até ' + h(fmt(eco)) + '</span>' : '') +
+          '<div class="kit-card-fotos">' + fotoKit(a) + '<span class="kit-mais" aria-hidden="true">+</span>' + fotoKit(b) + '</div>' +
+          '<div class="kit-card-info"><h2 class="display">' + h(k.curto) + '</h2>' +
+          '<div class="etiqueta kit-etiqueta"><small>Os 2 por</small><strong>' + preco + '</strong></div>' +
+          '<span class="btn btn-laranja btn-bloco">Montar meu kit →</span></div></a>';
       }).join('') + '</div>' +
-      '<p class="kits-nota">Valem os óculos a partir de ' + h(fmt(regraKit().minimo_unidade)) + '. O kit não acumula com cupom. Com 4 óculos, são 2 kits.</p>' +
+      '<p class="kits-nota">Valem os óculos a partir de ' + h(fmt(regraKit().minimo_unidade)) + ' · Armações de grau vão sem lente: é só levar na sua ótica · O kit não acumula com cupom · Com 4 óculos, são 2 kits</p>' +
       '</div></section>';
     track('view_promotion', { promotion_id: 'kit_2', promotion_name: 'Kit 2 por ' + fmt(precoKit()) });
   }
@@ -2880,9 +2885,9 @@
       var tipo = kit.tipos[passo];
       var lista = coresDoKit(tipo).filter(function (x) { return passo === 0 || x.v.sku !== esc.skus[0] || x.v.estoque > 1; });
       corpo = '<h2 class="kit-passo">' + (passo === 0 ? 'Escolha o 1º: ' : 'Agora o 2º: ') + (tipo === 'sol' ? 'óculos de sol' : 'armação de grau') + ' <small>(' + lista.length + ' opções)</small></h2>' +
-        '<div class="kit-grade">' + lista.map(function (x) { return cardKitCor(x, 'kit-escolher'); }).join('') + '</div>';
+        '<div class="grade">' + lista.map(function (x) { return cardKitCor(x, 'kit-escolher'); }).join('') + '</div>';
     }
-    app.innerHTML = '<section class="secao kits"><div class="container">' + topo + '<div class="kit-slots">' + slots + '</div>' + corpo +
+    app.innerHTML = '<section class="secao kits-montar"><div class="container">' + topo + '<div class="kit-slots">' + slots + '</div>' + corpo +
       '<p class="kits-nota">Armações de grau vão sem lente. O kit não acumula com cupom.</p></div></section>';
   }
   function kitAcao(acao, el) {

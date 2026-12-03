@@ -1735,7 +1735,7 @@
             (logado ? '<p class="checkout-conta">Comprando como <strong>' + h((sessaoLocal().user || {}).email || '') + '</strong> · <a href="/conta" data-link>Minha conta</a></p>'
               : '<p class="checkout-conta">Já tem conta? <a href="/entrar?voltar=%2Fcheckout" data-link>Entrar</a> preenche seus dados e guarda o cartão (opcional).</p>') +
             campo('nome', 'Nome completo', 'autocomplete="name" required') +
-            '<div class="dupla">' + campo('cpf', 'CPF', 'inputmode="numeric" autocomplete="off" data-mascara="cpf" placeholder="000.000.000-00" required', 'Vai na nota fiscal.', bolha1aHtml(resumo)) + campo('telefone', 'WhatsApp', 'inputmode="tel" autocomplete="tel" data-mascara="tel" placeholder="(11) 90000-0000" required') + '</div>' +
+            '<div class="dupla">' + campo('cpf', 'CPF', 'inputmode="numeric" autocomplete="off" data-mascara="cpf" placeholder="000.000.000-00" required', 'Vai na nota fiscal.', bolha1aHtml(resumo)) + campo('telefone', 'WhatsApp', 'inputmode="tel" autocomplete="tel" data-mascara="tel" placeholder="(11) 90000-0000" required', 'Só DDD + número, sem o +55.') + '</div>' +
             campo('email', 'E-mail', 'type="email" inputmode="email" autocomplete="email" required', 'Nota fiscal e rastreio chegam aqui.') +
             '<h2 class="display" style="margin-top:8px">Entrega</h2>' +
             '<div class="dupla">' + campo('cep', 'CEP', 'inputmode="numeric" autocomplete="postal-code" data-mascara="cep" placeholder="00000-000" required') + campo('numero', 'Número', 'autocomplete="address-line2" inputmode="numeric" required') + '</div>' +

@@ -45,6 +45,15 @@
     return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   }
+  // Mesma regra do servidor (lib/validacao.js): DDD que existe + celular (11 dígitos, começa com 9)
+  // ou fixo (10 dígitos, começa com 2 a 5). Aceita o +55 na frente.
+  var DDDS = '11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99';
+  function telefoneOk(t) {
+    var d = String(t || '').replace(/\D/g, '');
+    if ((d.length === 12 || d.length === 13) && d.indexOf('55') === 0) d = d.slice(2);
+    if (DDDS.indexOf(d.slice(0, 2)) < 0 || d.slice(0, 2).length < 2) return false;
+    return d.length === 11 ? d[2] === '9' : d.length === 10 ? /[2-5]/.test(d[2]) : false;
+  }
   function digitos(s) { return String(s || '').replace(/\D/g, ''); }
   function ler(chave, padrao, storage) {
     try { var v = (storage || localStorage).getItem(chave); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; }
@@ -1670,7 +1679,7 @@
     var d = digitos(v);
     if (tipo === 'cpf') { d = d.slice(0, 11); return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2'); }
     if (tipo === 'cep') { d = d.slice(0, 8); return d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d; }
-    if (tipo === 'tel') { d = d.slice(0, 11); if (!d) return ''; if (d.length <= 2) return '(' + d; var p = '(' + d.slice(0, 2) + ') '; if (d.length <= 6) return p + d.slice(2); if (d.length <= 10) return p + d.slice(2, 6) + '-' + d.slice(6); return p + d.slice(2, 7) + '-' + d.slice(7); }
+    if (tipo === 'tel') { if (d.length > 11 && d.indexOf('55') === 0) d = d.slice(2); /* +55 na frente: antes cortava os 2 últimos dígitos */ d = d.slice(0, 11); if (!d) return ''; if (d.length <= 2) return '(' + d; var p = '(' + d.slice(0, 2) + ') '; if (d.length <= 6) return p + d.slice(2); if (d.length <= 10) return p + d.slice(2, 6) + '-' + d.slice(6); return p + d.slice(2, 7) + '-' + d.slice(7); }
     return v;
   }
   function cpfValido(cpf) {
@@ -1684,7 +1693,7 @@
     if (!f.nome || f.nome.trim().length < 3 || f.nome.trim().indexOf(' ') < 0) erros.nome = 'Informe o nome completo.';
     if (!cpfValido(f.cpf)) erros.cpf = 'CPF inválido.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email || '')) erros.email = 'E-mail inválido.';
-    if (digitos(f.telefone).length < 10) erros.telefone = 'Informe o WhatsApp com DDD.';
+    if (!telefoneOk(f.telefone)) erros.telefone = digitos(f.telefone).length < 10 ? 'Informe o WhatsApp com DDD.' : 'Confira o número: DDD + celular com 9 dígitos, ex.: (11) 98888-7777.';
     if (digitos(f.cep).length !== 8) erros.cep = 'CEP inválido.';
     if (!f.numero || !String(f.numero).trim()) erros.numero = 'Informe o número.';
     return erros;
@@ -2692,7 +2701,7 @@
       '<form class="form-grid" data-action="atend-contato" novalidate>' +
         '<div class="dupla">' + campo('nome', 'Nome', pf.nome, 'autocomplete="name" required maxlength="80"') +
           campo('email', 'E-mail', pf.email, 'type="email" inputmode="email" autocomplete="email" required maxlength="120"') + '</div>' +
-        '<div class="dupla">' + campo('telefone', 'WhatsApp (opcional)', pf.telefone ? mascara('tel', pf.telefone) : '', 'type="tel" inputmode="tel" autocomplete="tel" maxlength="16" data-mascara="tel"') +
+        '<div class="dupla">' + campo('telefone', 'WhatsApp (opcional)', pf.telefone ? mascara('tel', pf.telefone) : '', 'type="tel" inputmode="tel" autocomplete="tel" maxlength="19" data-mascara="tel"') +
           campo('pedido', 'Número do pedido (opcional)', '', 'placeholder="SA-XXXX-XXXX" autocapitalize="characters" autocomplete="off" maxlength="20"') + '</div>' +
         campoCategoriaAtend() +
         campoMensagemAtend('Mensagem') +
@@ -3251,7 +3260,7 @@
       '<p class="wa-bolha">Oi! 👋 Tire dúvidas, veja modelos e acompanhe seu pedido pelo WhatsApp, 24 horas. Pra começar, informe seus dados: assim registramos seu atendimento e também te respondemos por e-mail.</p>' +
       campo('nome', 'Nome', v.nome, 'autocomplete="name" required maxlength="80"') +
       campo('email', 'E-mail', v.email, 'type="email" inputmode="email" autocomplete="email" required maxlength="120"') +
-      campo('telefone', 'WhatsApp', v.telefone ? mascara('tel', v.telefone) : '', 'type="tel" inputmode="tel" autocomplete="tel" maxlength="16" data-mascara="tel" placeholder="(11) 90000-0000" required') +
+      campo('telefone', 'WhatsApp', v.telefone ? mascara('tel', v.telefone) : '', 'type="tel" inputmode="tel" autocomplete="tel" maxlength="19" data-mascara="tel" placeholder="(11) 90000-0000" required') +
       '<div class="isca" aria-hidden="true"><label>Site <input name="site" tabindex="-1" autocomplete="off"></label></div>' +
       '<div class="wa-erro" role="alert"></div>' +
       '<button class="btn wa-btn" type="submit">' + ICONE_WA + ' Iniciar conversa</button>' +

@@ -2073,7 +2073,7 @@
       if (uid && window.clarity) window.clarity('identify', uid);
     }
     if (!a) return;
-    a.innerHTML = s ? '<span class="ola">Olá, </span>' + h(primeiroNomeConta(s.user).slice(0, 14)) : 'Entrar';
+    a.innerHTML = '<svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span class="nav-txt">' + (s ? '<span class="ola">Olá, </span>' + h(primeiroNomeConta(s.user).slice(0, 14)) : 'Entrar') + '</span>';
   }
   function carregarScript(src) {
     return new Promise(function (ok, falha) {

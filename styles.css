@@ -98,6 +98,34 @@ input, select, textarea { font: inherit; color: inherit; }
   .nav a.so-desktop { display: none; }
   .logo .display { font-size: 22px; }
 }
+/* Ícones de conta e carrinho: só no celular, no lugar do texto. */
+.nav a { display: inline-flex; align-items: center; white-space: nowrap; }
+.nav-ico { display: none; width: 22px; height: 22px; flex: none; }
+.header .container { min-width: 0; }
+.logo, .nav { min-width: 0; }
+.logo { flex-shrink: 1; }
+@media (max-width: 480px) {
+  .header .container { gap: 6px; }
+  .nav { gap: 0; }
+  .nav a { padding: 10px 6px; font-size: 13px; letter-spacing: .5px; }
+  .nav-ico { display: block; }
+  #nav-conta .nav-txt, .nav a[data-nav="carrinho"] .nav-txt { display: none; }
+  .nav .carrinho-badge { margin-left: 2px; min-width: 18px; height: 18px; padding: 0 5px; font-size: 11px; }
+  .logo { gap: 5px; }
+  .logo .display { font-size: 20px; }
+  .logo svg { width: 26px; height: 14px; }
+}
+@media (max-width: 359px) {
+  .logo svg { display: none; }
+  .logo .display { font-size: 18px; }
+  .nav a { padding: 10px 5px; font-size: 12px; }
+}
+/* Grades e campos nunca ficam mais largos que a tela. */
+.painel > * { min-width: 0; }
+input, select, textarea, button, img, video, iframe { max-width: 100%; }
+/* Rede de segurança: nada empurra a página para o lado (clip não quebra o cabeçalho fixo). */
+body { overflow-x: hidden; }
+@supports (overflow: clip) { body { overflow-x: clip; } }
 
 /* ---------- Hero ---------- */
 .hero {
@@ -143,6 +171,7 @@ input, select, textarea { font: inherit; color: inherit; }
   clip-path: polygon(50% 0%, 61% 12%, 76% 6%, 80% 21%, 95% 24%, 91% 39%, 100% 50%, 91% 61%, 95% 76%, 80% 79%, 76% 94%, 61% 88%, 50% 100%, 39% 88%, 24% 94%, 20% 79%, 5% 76%, 9% 61%, 0% 50%, 9% 39%, 5% 24%, 20% 21%, 24% 6%, 39% 12%);
   transform: rotate(8deg);
 }
+@media (max-width: 380px) { .hero-selo { width: 68px; height: 68px; font-size: 13px; top: 12px; right: 8px; } }
 @media (min-width: 820px) {
   .hero .container { grid-template-columns: 1.15fr .85fr; align-items: end; gap: 24px; padding-top: 56px; }
   .hero-texto { padding-bottom: 56px; }
@@ -245,8 +274,10 @@ input, select, textarea { font: inherit; color: inherit; }
 .leve2 h2 { font-size: clamp(34px, 7vw, 64px); }
 .leve2 h2 em { font-style: normal; color: var(--laranja); }
 .leve2 p { max-width: 640px; font-size: 17px; }
-.leve2 .passos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px; }
-.leve2 .passo { border: 2px solid rgba(244,239,226,.25); padding: 12px; border-radius: var(--raio); }
+.leve2 .passos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.leve2 .passo { border: 2px solid rgba(244,239,226,.25); padding: 12px; border-radius: var(--raio); min-width: 0; overflow-wrap: anywhere; }
+.leve2 .container > * { min-width: 0; }
+@media (max-width: 359px) { .leve2 .passo { padding: 10px 8px; } .leve2 .passos { gap: 6px; } }
 .leve2 .passo strong { display: block; font-family: var(--display); font-size: 30px; color: var(--laranja); }
 .leve2 .passo span { font-size: 13px; font-weight: 600; }
 @media (min-width: 820px) { .leve2 .container { grid-template-columns: 1.1fr .9fr; align-items: center; } .leve2 .passos { grid-column: 2; grid-row: 1 / span 3; } }
@@ -658,7 +689,8 @@ body.lupa-aberta { overflow: hidden; }
 
 /* ---------- Conta do cliente ---------- */
 .conta-entrar { padding: 28px var(--gutter) 60px; display: grid; place-items: start center; }
-.entrar-caixa { width: 100%; max-width: 440px; padding: 24px; gap: 14px; }
+.entrar-caixa { width: 100%; max-width: 440px; padding: 24px; gap: 14px; min-width: 0; }
+@media (max-width: 359px) { .entrar-caixa { padding: 16px 12px; } }
 .entrar-caixa h1 { font-size: clamp(30px, 6vw, 40px); }
 .entrar-sub { color: var(--texto-suave); font-size: 15px; }
 .btn-google { background: var(--branco); color: #1f1f1f; border-color: #C9C3B4; font-family: var(--texto-font); text-transform: none; letter-spacing: 0; font-weight: 700; font-size: 16px; }

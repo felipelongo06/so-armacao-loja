@@ -832,7 +832,7 @@
           '<div class="avaliar-produto">' + (c.imagem ? '<img src="' + h(foto(c.imagem)) + '" alt="">' : '') + '<div><strong>' + h(c.nome_modelo || 'Sua armação') + '</strong>' + (c.cor ? '<span>' + h(c.cor) + '</span>' : '') + '</div></div>' +
           '<form class="form-grid painel" data-action="avaliar" novalidate>' +
             '<div class="campo"><span class="rotulo-nota" id="rotulo-nota">Sua nota</span><div class="nota-escolha" role="radiogroup" aria-labelledby="rotulo-nota">' + [5, 4, 3, 2, 1].map(function (n) { return '<input type="radio" id="nota' + n + '" name="nota" value="' + n + '"><label for="nota' + n + '" title="' + n + ' de 5" aria-label="' + n + ' de 5">★</label>'; }).join('') + '</div></div>' +
-            '<div class="campo"><label for="av-arquivos">Foto ou vídeo com a armação (obrigatório)</label><input id="av-arquivos" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple><span class="ajuda">Pelo menos 1. Até ' + L.fotos + ' fotos (10 MB cada) e ' + L.videos + ' vídeo (50 MB). De preferência com a armação no rosto!</span><div class="av-previas" id="av-previas"></div></div>' +
+            '<div class="campo av-midia-destaque"><label for="av-arquivos">📸 Mostra como ficou em você!</label><p class="av-incentivo">Avaliação com foto ou vídeo ajuda muito quem está escolhendo e aparece em destaque na página do modelo.</p><input id="av-arquivos" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple><span class="ajuda">Opcional. Até ' + L.fotos + ' fotos (10 MB cada) e ' + L.videos + ' vídeo (50 MB). De preferência com a armação no rosto!</span><div class="av-previas" id="av-previas"></div></div>' +
             ((c.destaques || []).length ? '<div class="campo"><span class="rotulo-nota" id="rotulo-dest">O que achou? (marque o que quiser)</span><div class="av-destaques" role="group" aria-labelledby="rotulo-dest">' + c.destaques.map(function (d, i) { return '<input type="checkbox" id="dest' + i + '" name="destaques" value="' + h(d) + '"><label for="dest' + i + '">' + h(d) + '</label>'; }).join('') + '</div>' +
               (c.ia ? '<button type="button" class="btn btn-mini av-sugerir" id="av-sugerir">✨ Escrever pra mim</button><span class="ajuda">A gente monta um texto com o que você marcou. Você revisa e muda o que quiser antes de enviar.</span>' : '') + '</div>' : '') +
             '<div class="campo"><label for="av-texto">Conte como foi (mínimo ' + L.textoMin + ' caracteres)</label><textarea id="av-texto" name="texto" rows="5" maxlength="' + L.textoMax + '" placeholder="Acabamento, conforto, se ficou bem no rosto, entrega…"></textarea><span class="ajuda" id="av-contador">0 / ' + L.textoMin + '</span></div>' +
@@ -896,7 +896,12 @@
           var corpo = { acao: 'enviar', token: token, nota: Number(fd.get('nota')), texto: String(fd.get('texto') || ''), nome: String(fd.get('nome') || ''), aceite: !!fd.get('aceite'), site: String(fd.get('site') || ''),
             midias: midias.filter(function (x) { return x.pronto; }).map(function (x) { return x.caminho; }) };
           if (!corpo.nota) return avisar('Escolha uma nota de 1 a 5 estrelas.');
-          if (!corpo.midias.length && !midias.some(function (x) { return !x.pronto && !x.erro; })) return avisar('Mande pelo menos uma foto ou um vídeo da armação.');
+          if (!corpo.midias.length && !midias.some(function (x) { return !x.pronto && !x.erro; }) && !form.dataset.semFotoOk) {
+            form.dataset.semFotoOk = '1';
+            avisar('Que tal uma foto ou vídeo usando a armação? É o que mais ajuda quem está escolhendo. Se preferir sem, é só tocar em Enviar de novo.', 'info');
+            var campoMidia = form.querySelector('.av-midia-destaque'); if (campoMidia) campoMidia.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+          }
           if (corpo.texto.trim().length < L.textoMin) return avisar('Conte um pouco mais (mínimo de ' + L.textoMin + ' caracteres).');
           if (corpo.nome.trim().length < 2) return avisar('Informe como quer aparecer.');
           if (!corpo.aceite) return avisar('Marque a autorização para podermos publicar.');

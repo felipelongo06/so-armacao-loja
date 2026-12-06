@@ -676,6 +676,9 @@ body.lupa-aberta { overflow: hidden; }
 .nota-escolha label { font-size: 40px; line-height: 1; color: var(--creme-2); cursor: pointer; padding: 2px; }
 .nota-escolha input:checked ~ label, .nota-escolha label:hover, .nota-escolha label:hover ~ label { color: var(--laranja); }
 .nota-escolha input:focus-visible + label { outline: 2px solid var(--verde); }
+.av-midia-destaque { border: 2px dashed var(--laranja); background: #FFF4E8; border-radius: var(--raio); padding: 12px; }
+.av-midia-destaque > label { font-weight: 700; font-size: 16px; }
+.av-incentivo { margin: 2px 0 8px; font-size: 14px; color: var(--texto); }
 .av-destaques { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
 .av-destaques input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .av-destaques label { border: 2px solid var(--creme-2); background: var(--branco); border-radius: 999px; padding: 6px 12px; font-size: 14px; cursor: pointer; user-select: none; }

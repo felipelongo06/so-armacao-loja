@@ -676,6 +676,13 @@ body.lupa-aberta { overflow: hidden; }
 .nota-escolha label { font-size: 40px; line-height: 1; color: var(--creme-2); cursor: pointer; padding: 2px; }
 .nota-escolha input:checked ~ label, .nota-escolha label:hover, .nota-escolha label:hover ~ label { color: var(--laranja); }
 .nota-escolha input:focus-visible + label { outline: 2px solid var(--verde); }
+.av-destaques { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.av-destaques input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.av-destaques label { border: 2px solid var(--creme-2); background: var(--branco); border-radius: 999px; padding: 6px 12px; font-size: 14px; cursor: pointer; user-select: none; }
+.av-destaques input:checked + label { border-color: var(--verde); background: #E4F3EA; color: var(--verde-escuro); font-weight: 700; }
+.av-destaques input:focus-visible + label { outline: 2px solid var(--verde); outline-offset: 2px; }
+.av-sugerir { border: 2px solid var(--verde-escuro); background: var(--branco); color: var(--verde-escuro); font-weight: 700; margin-bottom: 4px; }
+.av-sugerir:disabled { opacity: .6; }
 .avaliar textarea { width: 100%; border: 2px solid var(--verde-escuro); border-radius: 0; padding: 10px; font: inherit; resize: vertical; }
 .av-previas { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .av-previa { position: relative; width: 84px; height: 84px; border-radius: var(--raio); overflow: hidden; background: #000; }

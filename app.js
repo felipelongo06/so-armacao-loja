@@ -832,9 +832,11 @@
           '<div class="avaliar-produto">' + (c.imagem ? '<img src="' + h(foto(c.imagem)) + '" alt="">' : '') + '<div><strong>' + h(c.nome_modelo || 'Sua armação') + '</strong>' + (c.cor ? '<span>' + h(c.cor) + '</span>' : '') + '</div></div>' +
           '<form class="form-grid painel" data-action="avaliar" novalidate>' +
             '<div class="campo"><span class="rotulo-nota" id="rotulo-nota">Sua nota</span><div class="nota-escolha" role="radiogroup" aria-labelledby="rotulo-nota">' + [5, 4, 3, 2, 1].map(function (n) { return '<input type="radio" id="nota' + n + '" name="nota" value="' + n + '"><label for="nota' + n + '" title="' + n + ' de 5" aria-label="' + n + ' de 5">★</label>'; }).join('') + '</div></div>' +
+            '<div class="campo"><label for="av-arquivos">Foto ou vídeo com a armação (obrigatório)</label><input id="av-arquivos" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple><span class="ajuda">Pelo menos 1. Até ' + L.fotos + ' fotos (10 MB cada) e ' + L.videos + ' vídeo (50 MB). De preferência com a armação no rosto!</span><div class="av-previas" id="av-previas"></div></div>' +
+            ((c.destaques || []).length ? '<div class="campo"><span class="rotulo-nota" id="rotulo-dest">O que achou? (marque o que quiser)</span><div class="av-destaques" role="group" aria-labelledby="rotulo-dest">' + c.destaques.map(function (d, i) { return '<input type="checkbox" id="dest' + i + '" name="destaques" value="' + h(d) + '"><label for="dest' + i + '">' + h(d) + '</label>'; }).join('') + '</div>' +
+              (c.ia ? '<button type="button" class="btn btn-mini av-sugerir" id="av-sugerir">✨ Escrever pra mim</button><span class="ajuda">A gente monta um texto com o que você marcou. Você revisa e muda o que quiser antes de enviar.</span>' : '') + '</div>' : '') +
             '<div class="campo"><label for="av-texto">Conte como foi (mínimo ' + L.textoMin + ' caracteres)</label><textarea id="av-texto" name="texto" rows="5" maxlength="' + L.textoMax + '" placeholder="Acabamento, conforto, se ficou bem no rosto, entrega…"></textarea><span class="ajuda" id="av-contador">0 / ' + L.textoMin + '</span></div>' +
             '<div class="campo"><label for="av-nome">Como quer aparecer</label><input id="av-nome" name="nome" maxlength="40" placeholder="Ex.: Maria S." autocomplete="off"><span class="ajuda">Use o primeiro nome e a inicial do sobrenome.</span></div>' +
-            '<div class="campo"><label for="av-arquivos">Fotos e vídeo (opcional)</label><input id="av-arquivos" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm" multiple><span class="ajuda">Até ' + L.fotos + ' fotos (10 MB cada) e ' + L.videos + ' vídeo (50 MB). Mostre a armação no rosto!</span><div class="av-previas" id="av-previas"></div></div>' +
             '<div class="isca" aria-hidden="true"><label>Site <input name="site" tabindex="-1" autocomplete="off"></label></div>' +
             '<label class="aceite"><input type="checkbox" name="aceite"> Autorizo a Só Armação a exibir na loja o nome, o texto e as fotos/vídeo desta avaliação.</label>' +
             '<div id="av-aviso"></div>' +
@@ -845,6 +847,19 @@
         var aviso = document.getElementById('av-aviso');
         var avisar = function (txt, tipo) { aviso.innerHTML = txt ? '<div class="aviso ' + (tipo || 'erro') + '">' + h(txt) + '</div>' : ''; };
         form.querySelector('#av-texto').addEventListener('input', function (e) { document.getElementById('av-contador').textContent = e.target.value.trim().length + ' / ' + L.textoMin; });
+        var btnIa = document.getElementById('av-sugerir');
+        if (btnIa) btnIa.addEventListener('click', function () {
+          var fd = new FormData(form), nota = Number(fd.get('nota'));
+          var dest = fd.getAll('destaques').map(String), txt = form.querySelector('#av-texto');
+          if (!nota) return avisar('Escolha a nota primeiro.');
+          if (!dest.length && !txt.value.trim()) return avisar('Marque pelo menos um ponto (ou escreva umas palavras) para o texto sair do seu jeito.');
+          avisar(''); btnIa.disabled = true; btnIa.textContent = 'Escrevendo…';
+          fetch(CONFIG.api + '/api/avaliacoes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'sugerir', token: token, nota: nota, destaques: dest, comentario: txt.value.slice(0, 300) }) })
+            .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.erro || 'A sugestão não saiu agora.'); return d; }); })
+            .then(function (d) { txt.value = d.texto; txt.dispatchEvent(new Event('input')); txt.focus(); track('avaliacao_sugestao_ia', { nota: nota }); avisar('Pronto! Leia e ajuste do seu jeito antes de enviar.', 'ok'); })
+            .catch(function (err) { avisar(err.message); })
+            .then(function () { btnIa.disabled = false; btnIa.textContent = '✨ Escrever de novo'; });
+        });
 
         form.querySelector('#av-arquivos').addEventListener('change', function (e) {
           Array.prototype.forEach.call(e.target.files, function (arq) {
@@ -881,16 +896,20 @@
           var corpo = { acao: 'enviar', token: token, nota: Number(fd.get('nota')), texto: String(fd.get('texto') || ''), nome: String(fd.get('nome') || ''), aceite: !!fd.get('aceite'), site: String(fd.get('site') || ''),
             midias: midias.filter(function (x) { return x.pronto; }).map(function (x) { return x.caminho; }) };
           if (!corpo.nota) return avisar('Escolha uma nota de 1 a 5 estrelas.');
+          if (!corpo.midias.length && !midias.some(function (x) { return !x.pronto && !x.erro; })) return avisar('Mande pelo menos uma foto ou um vídeo da armação.');
           if (corpo.texto.trim().length < L.textoMin) return avisar('Conte um pouco mais (mínimo de ' + L.textoMin + ' caracteres).');
           if (corpo.nome.trim().length < 2) return avisar('Informe como quer aparecer.');
           if (!corpo.aceite) return avisar('Marque a autorização para podermos publicar.');
           if (midias.some(function (x) { return !x.pronto && !x.erro; })) return avisar('Espere os arquivos terminarem de enviar.');
           var btn = form.querySelector('button[type="submit"]'); btn.disabled = true; btn.textContent = 'Enviando…';
           fetch(CONFIG.api + '/api/avaliacoes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
-            .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.erro || 'Não foi possível enviar.'); }); })
-            .then(function () {
-              track('avaliacao_enviada', { nota: corpo.nota, midias: corpo.midias.length });
-              app.innerHTML = '<div class="container confirmacao"><div class="selo-ok">✓</div><h1 class="display">Valeu pela avaliação!</h1><p>Ela passa por uma revisão rápida e logo aparece na página do modelo.</p><a class="btn btn-laranja" href="/modelos" data-link>Ver mais modelos</a></div>';
+            .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.erro || 'Não foi possível enviar.'); return d; }); })
+            .then(function (d) {
+              track('avaliacao_enviada', { nota: corpo.nota, midias: corpo.midias.length, texto_ia: !!btnIa && btnIa.textContent.indexOf('de novo') > -1 });
+              var px = d && d.proximo;
+              app.innerHTML = '<div class="container confirmacao"><div class="selo-ok">✓</div><h1 class="display">Valeu pela avaliação!</h1><p>Ela passa por uma revisão rápida e logo aparece na página do modelo.</p>' +
+                (px ? '<p>Falta avaliar <strong>' + h(px.nome_modelo || 'a outra armação') + (px.cor ? ' (' + h(px.cor) + ')' : '') + '</strong> do mesmo pedido.</p><a class="btn btn-laranja" href="/avaliar/' + encodeURIComponent(px.token) + '" data-link>Avaliar a outra armação</a> ' : '') +
+                '<a class="btn' + (px ? '' : ' btn-laranja') + '" href="/modelos" data-link>Ver mais modelos</a></div>';
             })
             .catch(function (err) { btn.disabled = false; btn.textContent = 'Enviar avaliação'; avisar(err.message); });
         });

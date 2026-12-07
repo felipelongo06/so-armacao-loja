@@ -253,7 +253,7 @@
   function carregarCatalogo(forcar) {
     // O catálogo fica guardado no navegador: quem volta à loja vê tudo na hora e a
     // versão nova chega em segundo plano (preço e estoque são reconferidos no checkout).
-    var cache = ler('sa_catalogo_v2', null);
+    var cache = ler('sa_catalogo_v3', null);
     if (!forcar && cache && cache.ts && Date.now() - cache.ts < CONFIG.validadeCatalogoMs && cache.dados) {
       indexar(cache.dados);
       return Promise.resolve(estado.catalogo);
@@ -265,7 +265,7 @@
       .then(function (r) { if (!r.ok) throw new Error('catalogo ' + r.status); return r.json(); }))
       .then(function (dados) {
         indexar(dados);
-        gravar('sa_catalogo_v2', { ts: Date.now(), dados: dados });
+        gravar('sa_catalogo_v3', { ts: Date.now(), dados: dados });
         return dados;
       });
   }
@@ -715,7 +715,7 @@
   }
   // renova o catálogo em silêncio se estiver velho
   function renovarSeVelho() {
-    var cache = ler('sa_catalogo_v2', null);
+    var cache = ler('sa_catalogo_v3', null);
     if (cache && Date.now() - cache.ts > CONFIG.cacheCatalogoMs) carregarCatalogo(true).catch(function () {});
   }
 
@@ -3101,7 +3101,7 @@
       track('vitrine_pagina', { pagina: Number(el.dataset.pagina) });
     }
     else if (acao === 'limpar-filtros') { history.replaceState({}, '', location.pathname); atualizarGrade(); }
-    else if (acao === 'recarregar') { apagar('sa_catalogo_v2'); estado.catalogo = null; rotear(); }
+    else if (acao === 'recarregar') { apagar('sa_catalogo_v3'); estado.catalogo = null; rotear(); }
     else if (acao === 'foto') { galeriaIr(Number(el.dataset.i)); }
     else if (acao === 'galeria') { galeriaIr(galeriaIndice() + Number(el.dataset.dir)); }
     else if (acao === 'lupa') { lupaAbrir(galeriaIndice()); }

@@ -48,6 +48,8 @@
     var o = {}, q;
     try { q = new URLSearchParams(location.search); } catch (e) { return o; }
     ['source', 'medium', 'campaign', 'content', 'term'].forEach(function (k) { var v = q.get('utm_' + k); if (v) o[k] = v.slice(0, 120); });
+    // IDs do Meta (o nome nas UTMs fica velho quando o anúncio é renomeado): utm_id, adset_id, ad_id.
+    [['cid', 'utm_id'], ['sid', 'adset_id'], ['aid', 'ad_id']].forEach(function (p) { var v = q.get(p[1]); if (v && /^\d{5,25}$/.test(v)) o[p[0]] = v; });
     for (var i = 0; i < CLIQUES.length; i++) if (q.get(CLIQUES[i])) { o.clique = CLIQUES[i]; break; }
     try {
       var r = document.referrer ? new URL(document.referrer).hostname.toLowerCase() : '';
@@ -55,7 +57,7 @@
     } catch (e) {}
     return o;
   }
-  function assinatura(o) { return o ? [o.source, o.medium, o.campaign, o.clique].join('|') : ''; }
+  function assinatura(o) { return o ? [o.source, o.medium, o.campaign, o.aid, o.clique].join('|') : ''; }
   function temCampanha(o) { return !!(o && (o.source || o.clique)); }
 
   // ---------------------------------------------------------------- visitante e visita

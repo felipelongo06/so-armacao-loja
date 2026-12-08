@@ -253,7 +253,7 @@
   function carregarCatalogo(forcar) {
     // O catálogo fica guardado no navegador: quem volta à loja vê tudo na hora e a
     // versão nova chega em segundo plano (preço e estoque são reconferidos no checkout).
-    var cache = ler('sa_catalogo_v3', null);
+    var cache = ler('sa_catalogo_v4', null);
     if (!forcar && cache && cache.ts && Date.now() - cache.ts < CONFIG.validadeCatalogoMs && cache.dados) {
       indexar(cache.dados);
       return Promise.resolve(estado.catalogo);
@@ -265,7 +265,7 @@
       .then(function (r) { if (!r.ok) throw new Error('catalogo ' + r.status); return r.json(); }))
       .then(function (dados) {
         indexar(dados);
-        gravar('sa_catalogo_v3', { ts: Date.now(), dados: dados });
+        gravar('sa_catalogo_v4', { ts: Date.now(), dados: dados });
         return dados;
       });
   }
@@ -306,7 +306,7 @@
   }
   // Fotos do modelo: a frontal ({SKU}.jpg) é a do card; no detalhe entram também
   // -detalhe.jpg e -lateral.jpg do repositório de fotos (some sozinha se a foto não existir).
-  var RE_FOTO_CDN = /^(.*\/so-armacao-fotos@[^/]+\/[^/]+?)\.(jpe?g|png|webp)$/i;
+  var RE_FOTO_CDN = /^(.*\/so-armacao-fotos(?:@[^/]+)?\/[^/]+?)\.(jpe?g|png|webp)$/i;
   // A CDN manda cache de 7 dias pro navegador. Quando uma foto é trocada no repositório
   // (mesmo nome de arquivo), sobe esta versão pra todo mundo buscar a nova.
   var FOTOS_VERSAO = '2';
@@ -715,7 +715,7 @@
   }
   // renova o catálogo em silêncio se estiver velho
   function renovarSeVelho() {
-    var cache = ler('sa_catalogo_v3', null);
+    var cache = ler('sa_catalogo_v4', null);
     if (cache && Date.now() - cache.ts > CONFIG.cacheCatalogoMs) carregarCatalogo(true).catch(function () {});
   }
 
@@ -3101,7 +3101,7 @@
       track('vitrine_pagina', { pagina: Number(el.dataset.pagina) });
     }
     else if (acao === 'limpar-filtros') { history.replaceState({}, '', location.pathname); atualizarGrade(); }
-    else if (acao === 'recarregar') { apagar('sa_catalogo_v3'); estado.catalogo = null; rotear(); }
+    else if (acao === 'recarregar') { apagar('sa_catalogo_v4'); estado.catalogo = null; rotear(); }
     else if (acao === 'foto') { galeriaIr(Number(el.dataset.i)); }
     else if (acao === 'galeria') { galeriaIr(galeriaIndice() + Number(el.dataset.dir)); }
     else if (acao === 'lupa') { lupaAbrir(galeriaIndice()); }

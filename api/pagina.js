@@ -21,7 +21,7 @@ const SITE = 'https://soarmacao.com.br';
 const CATALOGO = process.env.CATALOGO_URL || 'https://api.soarmacao.com.br/api/catalogo';
 const CACHE_MS = 2 * 60 * 1000;
 const FOTOS_VERSAO = '2'; // igual ao app.js
-const RE_FOTO_CDN = /^(.*\/so-armacao-fotos@[^/]+\/[^/]+?)\.(jpe?g|png|webp)$/i;
+const RE_FOTO_CDN = /^(.*\/so-armacao-fotos(?:@[^/]+)?\/[^/]+?)\.(jpe?g|png|webp)$/i;
 const TIPOS = { grau: 'De grau', sol: 'De sol', 'grau-e-sol': 'Grau ou sol' };
 const C = globalThis.SA_CONTEUDO;
 

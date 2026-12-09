@@ -687,6 +687,7 @@
     var rota = null, m = null;
     for (var i = 0; i < rotas.length; i++) { m = caminho.match(rotas[i].re); if (m) { rota = rotas[i]; break; } }
     document.querySelectorAll('.nav a[data-nav]').forEach(function (a) { a.classList.toggle('ativo', !!rota && a.getAttribute('data-nav') === rota.nav); });
+    sincronizarBusca();
     jsonLd(null);
     // Rota que este app.js não conhece, mas o servidor montou: fica o conteúdo do servidor.
     if (!rota && ssrIndexavel && app.hasAttribute('data-ssr')) { app.removeAttribute('data-ssr'); ssrIndexavel = false; return; }
@@ -926,6 +927,30 @@
     { chave: 'tipo', rotulo: 'Tipo' }, { chave: 'formato', rotulo: 'Formato' }, { chave: 'cor', rotulo: 'Cor' }, { chave: 'genero', rotulo: 'Gênero' },
     { chave: 'material', rotulo: 'Material' }, { chave: 'ocasiao', rotulo: 'Ocasião' }, { chave: 'tom_pele', rotulo: 'Tom de pele' }
   ];
+  // Busca pelo nome do modelo (Paros, Verona, Capri...): toda palavra digitada tem que aparecer
+  // no nome, código, formato ou cores, sem acento nem maiúscula ("cadiz" acha Cádiz).
+  function bateBusca(p, texto) {
+    var alvo = '-' + slug([p.nome, p.codigo, p.formato, (p.cores || []).join(' '),
+      (p.variacoes || []).map(function (v) { return v.cor + ' ' + v.sku; }).join(' ')].join(' ')) + '-';
+    return slug(texto).split('-').filter(Boolean).every(function (pal) { return alvo.indexOf(pal) >= 0; });
+  }
+  function sincronizarBusca() {
+    var el = document.getElementById('busca-q');
+    if (el && document.activeElement !== el) el.value = /^\/modelos\/?$/.test(location.pathname) ? (query().q || '') : '';
+  }
+  var buscaTimer = 0;
+  function buscar(texto, final) {
+    texto = String(texto || '').trim().slice(0, 60);
+    clearTimeout(buscaTimer);
+    if (final && texto) track('search', { search_term: texto });
+    if (/^\/modelos\/?$/.test(location.pathname)) {
+      setQuery({ q: texto }, false);
+      atualizarGrade();
+      if (final) { var g = document.getElementById('grade'); if (g && g.getBoundingClientRect().top < 0) window.scrollTo(0, 0); }
+      return;
+    }
+    if (final && texto) navegar('/modelos?q=' + encodeURIComponent(texto));
+  }
   function filtrar(produtos, q) {
     var lista = produtos.slice();
     ATRIBUTOS.forEach(function (a) {
@@ -940,10 +965,7 @@
         return slug(p[a.chave]) === val;
       });
     });
-    if (q.q) {
-      var termo = slug(q.q);
-      lista = lista.filter(function (p) { return slug(p.nome + ' ' + p.codigo + ' ' + p.formato + ' ' + (p.cores || []).join(' ')).indexOf(termo) >= 0; });
-    }
+    if (q.q) lista = lista.filter(function (p) { return bateBusca(p, q.q); });
     var ordem = q.ordem || 'destaque';
     var comp = {
       destaque: function (a, b) { return ((b.estoque_total > 0) - (a.estoque_total > 0)) || (a.preco - b.preco) || a.nome.localeCompare(b.nome); },
@@ -994,7 +1016,7 @@
     var paginas = Math.max(1, Math.ceil(itens.length / VITRINE_POR_PAGINA));
     var pagina = Math.min(Math.max(parseInt(q.pagina, 10) || 1, 1), paginas);
     var daPagina = itens.slice((pagina - 1) * VITRINE_POR_PAGINA, pagina * VITRINE_POR_PAGINA);
-    return { html: '<div class="grade">' + (daPagina.length ? daPagina.map(cardCor).join('') : '<p class="vazio">Nenhum modelo com esses filtros. <button class="link" data-action="limpar-filtros">Limpar filtros</button></p>') + '</div>' + paginacaoHtml(pagina, paginas), total: modelos.length, rotulo: rotulo };
+    return { html: '<div class="grade">' + (daPagina.length ? daPagina.map(cardCor).join('') : (q.q ? '<p class="vazio">Nenhum modelo encontrado para “' + h(q.q) + '”. Confira o nome ou <button class="link" data-action="limpar-filtros">veja todos os modelos</button>.</p>' : '<p class="vazio">Nenhum modelo com esses filtros. <button class="link" data-action="limpar-filtros">Limpar filtros</button></p>')) + '</div>' + paginacaoHtml(pagina, paginas), total: modelos.length, rotulo: rotulo };
   }
   var VITRINE_POR_PAGINA = 20;
   function paginacaoHtml(pagina, paginas) {
@@ -1156,6 +1178,7 @@
   }
   function tituloModelos(q) {
     var t = q.tipo === 'sol' ? 'Óculos de sol' : q.tipo === 'grau' ? 'Óculos de grau' : 'Todos os modelos';
+    if (q.q) { titulo('Busca: ' + q.q, 'Modelos da Só Armação para “' + q.q + '”.'); return 'Resultados para “' + q.q + '”'; }
     titulo(t, (q.tipo === 'sol' ? 'Óculos de sol da Só Armação' : q.tipo === 'grau' ? 'Armações de óculos de grau da Só Armação' : 'Todas as armações da Só Armação') + ': gatinho, redondo, retangular, quadrado e hexagonal. Preço baixo todo dia e troca grátis em até 7 dias úteis.');
     return t;
   }
@@ -1170,6 +1193,7 @@
     if (g) g.innerHTML = grade.html;
     if (c) c.textContent = grade.rotulo;
     if (f) f.outerHTML = blocoFiltros(q, grade.total);
+    sincronizarBusca();
   }
 
   function viewProduto(m) {
@@ -3220,6 +3244,13 @@
   });
   document.addEventListener('submit', function (e) {
     var form = e.target;
+    if (form.matches('[data-action="busca"]')) {
+      e.preventDefault();
+      var campo = form.querySelector('input[name="q"]');
+      buscar(campo.value, true);
+      if (window.matchMedia('(max-width: 819px)').matches) campo.blur();   // fecha o teclado do celular pra ver o resultado
+      return;
+    }
     if (form.matches('[data-action="atend-abrir"]')) { e.preventDefault(); abrirAtendConta(form); return; }
     if (form.matches('[data-action="atend-responder"]')) { e.preventDefault(); responderAtend(form); return; }
     if (form.matches('[data-action="atend-contato"]')) { e.preventDefault(); abrirAtendContato(form); return; }
@@ -3236,6 +3267,15 @@
   document.addEventListener('focusout', function (e) { if (estado.aoSairDoCampo && e.target && e.target.name) estado.aoSairDoCampo(e.target); });
   document.addEventListener('input', function (e) {
     var el = e.target;
+    if (el.matches('#busca-q')) {
+      clearTimeout(buscaTimer);
+      // Na vitrine filtra enquanto digita; fora dela, só ao apertar Buscar/Enter.
+      if (/^\/modelos\/?$/.test(location.pathname) || !el.value.trim()) {
+        var v = el.value;
+        buscaTimer = setTimeout(function () { if (/^\/modelos\/?$/.test(location.pathname)) buscar(v, false); }, 250);
+      }
+      return;
+    }
     if (el.matches('#cep')) el.value = mascara('cep', el.value);
     else if (el.matches('#cep-produto')) { el.value = mascara('cep', el.value); if (digitos(el.value).length === 8) calcularFreteProduto(false); }
     else if (el.matches('input[data-mascara="tel"]')) el.value = mascara('tel', el.value);

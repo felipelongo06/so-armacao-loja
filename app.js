@@ -1927,6 +1927,13 @@
         .then(function (res) {
           if (g !== geracao) return;
           var d = res.dados || {};
+          if (!res.ok && d.cupom_recusado) {
+            // Cupom que não vale pra este CPF: tira, recalcula o total e mostra o motivo (não trava a compra).
+            estado.cupom = ''; gravar('sa_cupom', '');
+            var aviso = d.erro || 'O cupom não vale para este pedido. Tiramos o cupom: confira o novo total e toque em pagar de novo.';
+            return cotar(f.cep, clienteDesconto()).then(function (nova) { if (g !== geracao) return; ultimaCotacao = nova; render(nova, aviso, false); })
+              .catch(function () { if (g === geracao) render(ultimaCotacao, aviso, false); });
+          }
           if (!res.ok) throw new Error(d.erro || 'Não foi possível iniciar o pagamento.');
           // Cartão salvo: cobrado aqui mesmo; a confirmação acompanha a aprovação.
           if (d.cartao_salvo) {

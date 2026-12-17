@@ -1726,7 +1726,9 @@
     var d = digitos(v);
     if (tipo === 'cpf') { d = d.slice(0, 11); return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2'); }
     if (tipo === 'cep') { d = d.slice(0, 8); return d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d; }
-    if (tipo === 'tel') { d = d.slice(0, 11); if (!d) return ''; if (d.length <= 2) return '(' + d; var p = '(' + d.slice(0, 2) + ') '; if (d.length <= 6) return p + d.slice(2); if (d.length <= 10) return p + d.slice(2, 6) + '-' + d.slice(6); return p + d.slice(2, 7) + '-' + d.slice(7); }
+    // Preenchimento automático costuma vir com +55 ou 0 na frente: tira antes de cortar em 11 dígitos
+    // (senão "+55 11 95009-6860" virava "(55) 11950-0968" e o número era recusado).
+    if (tipo === 'tel') { d = d.replace(/^0+/, ''); if (d.length > 11 && d.slice(0, 2) === '55') d = d.slice(2); d = d.slice(0, 11); if (!d) return ''; if (d.length <= 2) return '(' + d; var p = '(' + d.slice(0, 2) + ') '; if (d.length <= 6) return p + d.slice(2); if (d.length <= 10) return p + d.slice(2, 6) + '-' + d.slice(6); return p + d.slice(2, 7) + '-' + d.slice(7); }
     return v;
   }
   function cpfValido(cpf) {
@@ -1805,6 +1807,7 @@
             // Autorização de WhatsApp (marketing, ex.: lembrete do carrinho). Sempre desmarcada: só a pessoa marca.
             '<label class="salvar-cartao autoriza-whatsapp"><input type="checkbox" name="autoriza_whatsapp"' + (f.autoriza_whatsapp === true ? ' checked' : '') + '><span>Quero receber lembretes e ofertas da Só Armação pelo WhatsApp <small>Opcional. Avisos do pedido chegam de qualquer jeito. Para parar, é só pedir na conversa.</small></span></label>' +
             (f.metodo === 'CREDIT_CARD' && logado ? '<label class="salvar-cartao"><input type="checkbox" name="salvar_cartao"' + (f.salvar_cartao !== false ? ' checked' : '') + '><span>Salvar este cartão para as próximas compras <small>O cartão fica guardado com o Asaas; a gente só vê a bandeira e o final.</small></span></label>' : '') +
+            (avisoCupom ? '<div class="aviso info" role="status">' + h(avisoCupom) + '</div>' : '') +
             (aviso ? '<div class="aviso erro">' + h(aviso) + '</div>' : '') +
             avisoLentes(false) +
             '<button class="btn btn-laranja btn-bloco" type="submit"' + (enviando || !r ? ' disabled' : '') + '>' + (enviando ? (cartaoEscolhido() ? 'Pagando…' : 'Gerando pagamento…') : (cartaoEscolhido() ? 'Pagar com final ' + h(cartaoEscolhido().final || '') : f.metodo === 'CREDIT_CARD' ? 'Pagar no cartão' : 'Pagar no Pix')) + (r ? ' · ' + h(fmt(r.total)) : '') + '</button>' +
@@ -1827,10 +1830,23 @@
     function clienteDesconto() { return cpfValido(f.cpf) ? { cpf: f.cpf, email: (f.email || '').trim(), telefone: f.telefone || '' } : null; }
     var conferido = '';
     function chave1a() { var c = clienteDesconto(); return c ? digitos(c.cpf) + '|' + c.email.toLowerCase() + '|' + digitos(c.telefone) : ''; }
+    // Cupom que não vale pra este cliente (ex.: PRIMEIRACOMPRA e o CPF, e-mail ou telefone já comprou):
+    // assim que a cotação descobre, tira o cupom, recalcula e avisa — sem esperar o "Pagar".
+    var avisoCupom = '';
     function recotar() {
       conferido = chave1a();
       render(ultimaCotacao, '', false);
-      return cotar(f.cep, clienteDesconto()).then(function (d) { if (g !== geracao) return; ultimaCotacao = d; render(d, '', false); }).catch(function (e) { if (g === geracao) render(null, e.message, false); });
+      return cotar(f.cep, clienteDesconto()).then(function (d) {
+        if (g !== geracao) return;
+        var c = d && d.cupom;
+        if (estado.cupom && c && ['ja_comprou', 'invalido'].indexOf(c.status) >= 0) {
+          estado.cupom = ''; gravar('sa_cupom', '');
+          avisoCupom = (c.mensagem || 'Este cupom não vale para este pedido.') + ' Tiramos o cupom e o total abaixo já está atualizado.';
+          track('cupom_removido', { cupom: c.codigo, motivo: c.status });
+          return cotar(f.cep, clienteDesconto()).then(function (nova) { if (g !== geracao) return; ultimaCotacao = nova; render(nova, '', false); });
+        }
+        ultimaCotacao = d; render(d, '', false);
+      }).catch(function (e) { if (g === geracao) render(null, e.message, false); });
     }
     // Logado: preenche o que estiver vazio com os dados do último pedido e mostra os cartões salvos.
     if (logado) carregarConta().then(function (d) {
@@ -1857,6 +1873,13 @@
       if (el.dataset.mascara) { var pos = el.value.length; el.value = mascara(el.dataset.mascara, el.value); }
       f[el.name] = el.value;
       gravar('sa_checkout', f, sessionStorage);
+      // Campo marcado com erro que a pessoa já corrigiu: tira o aviso na hora (antes ficava
+      // vermelho até tocar em pagar de novo, e parecia que o número certo estava sendo recusado).
+      if (erros[el.name] && !validarForm(f)[el.name]) {
+        delete erros[el.name];
+        var caixa = el.closest('.campo');
+        if (caixa) { caixa.classList.remove('invalido'); var msg = caixa.querySelector('.erro-campo'); if (msg) msg.remove(); }
+      }
       if (el.name === 'cep' && digitos(el.value).length === 8 && el.value !== estado.cep) { estado.cep = el.value; gravar('sa_cep', estado.cep); recotar(); }
       // CPF completo e válido: confere a 1ª compra na hora
       else if (el.name === 'cpf' && (oferta1aAtiva() || estado.cupom) && cpfValido(el.value) && chave1a() !== conferido) recotar();

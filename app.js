@@ -1957,6 +1957,13 @@
             return cotar(f.cep, clienteDesconto()).then(function (nova) { if (g !== geracao) return; ultimaCotacao = nova; render(nova, aviso, false); })
               .catch(function () { if (g === geracao) render(ultimaCotacao, aviso, false); });
           }
+          // Cartão não abriu (erro do lado do Asaas): deixa o Pix marcado e explica, em vez de
+          // mostrar a mensagem técnica e o cliente insistir no mesmo erro.
+          if (!res.ok && d.sugerir_pix) {
+            f.metodo = 'PIX'; gravar('sa_checkout', f, sessionStorage);
+            track('cartao_falhou_pix', { value: ultimaCotacao ? ultimaCotacao.resumo.total : 0 });
+            render(ultimaCotacao, d.erro, false); return;
+          }
           if (!res.ok) throw new Error(d.erro || 'Não foi possível iniciar o pagamento.');
           // Cartão salvo: cobrado aqui mesmo; a confirmação acompanha a aprovação.
           if (d.cartao_salvo) {

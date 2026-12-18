@@ -2950,7 +2950,19 @@
       if (!pronto) { navegar('/kits/' + kit.slug, true); return; }
       estado.kitEscolha = { slug: kit.slug, skus: pronto.f.skus.slice(), pronto: pronto };
       track('view_item', { value: precoKit(), items: [itemKitPronto(pronto)] });
-    } else if (estado.kitEscolha && estado.kitEscolha.pronto) estado.kitEscolha = null;
+    } else {
+      if (estado.kitEscolha && estado.kitEscolha.pronto) estado.kitEscolha = null;
+      // Link de kit montado (atendimento manda pelo WhatsApp): /kits/2-oculos-de-sol?skus=SKU1,SKU2.
+      // Só vale se os 2 estão em estoque, entram no kit e são do tipo de cada vaga; senão abre o kit vazio.
+      var pedidos = String(new URLSearchParams(location.search).get('skus') || '').split(',').map(function (s) { return s.trim().toUpperCase(); }).filter(Boolean);
+      if (pedidos.length === 2) {
+        var ok = pedidos.every(function (s, i) {
+          var a = estado.porSku[s];
+          return a && a.variacao && a.variacao.estoque > (i === 1 && s === pedidos[0] ? 1 : 0) && elegivelKit(a.variacao) && combinaTipo(tipoDaCor(a.produto, a.variacao), kit.tipos[i]);
+        });
+        if (ok) estado.kitEscolha = { slug: kit.slug, skus: pedidos.map(function (s) { return estado.porSku[s].variacao.sku; }) };
+      }
+    }
     montarKit(kit);
   }
   function cardsKitsProntos(lista) {

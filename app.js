@@ -107,7 +107,7 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('visivel'); }, ms || 3200);
   }
   function titulo(t, desc, completo) {
-    document.title = completo ? t : t ? t + ' — Só Armação' : 'Só Armação — armações de grau a partir de ' + fmt(estado.precoMinimo || 49);
+    document.title = completo ? t : t ? t + ' — Só Armação' : 'Só Armação — armações de grau a partir de ' + fmt(estado.precoMinimo || 48.23);
     var m = document.querySelector('meta[name="description"]');
     if (m && desc) m.setAttribute('content', desc);
     var c = document.querySelector('link[rel="canonical"]');
@@ -1044,7 +1044,7 @@
       '<section class="hero"><div class="container">' +
         '<div class="hero-texto">' +
           '<h1 class="display"><span>Chega de</span><span>pagar caro.</span></h1>' +
-          '<div class="etiqueta"><small>A partir de</small><strong>' + h(fmt(estado.precoMinimo || 49)).replace(',', '<sup>,') + '</sup></strong></div>' +
+          '<div class="etiqueta"><small>A partir de</small><strong>' + h(fmt(estado.precoMinimo || 48.23)).replace(',', '<sup>,') + '</sup></strong></div>' +
           '<ul><li>Pix aprovado na hora</li><li>Troca grátis em até 7 dias úteis</li><li>' + d40 + '% OFF em todos os óculos</li></ul>' +
           '<a class="btn btn-laranja" href="/modelos" data-link>Só vem →</a>' +
           '<p class="tagline">Ninguém faz melhor por menos.</p>' +
@@ -2884,7 +2884,7 @@
   // ---------------------------------------------------------------------------
   // Kit 2 por R$ 127,90 (era R$ 119,90 até 18/12/2026; o preço vem de regras.kit do /api/catalogo): 2 óculos de sol, 2 de grau ou 1 de grau + 1 de sol.
   // Entra todo óculos que custa (já com o desconto da loja) regras.kit.minimo_unidade ou mais
-  // (R$ 60): qualquer par soma mais que o kit. Quem cobra é o servidor (/api/cotar): ele forma
+  // (R$ 64): qualquer par soma mais que o kit. Quem cobra é o servidor (/api/cotar): ele forma
   // os kits sozinho com os óculos do carrinho. Não acumula com cupom.
   // ---------------------------------------------------------------------------
   var KITS = [
@@ -3077,7 +3077,7 @@
     if (!r || !(r.kits > 0)) return '';
     return '<div class="resumo-linha desconto"><span>Kit 2 por ' + h(fmt(precoKit())) + (r.kits > 1 ? ' ×' + r.kits : '') + '</span><span>-' + h(fmt(r.kit_desconto)) + '</span></div>';
   }
-  /** No carrinho: falta 1 óculos de R$ 60+ pra virar kit. */
+  /** No carrinho: falta 1 óculos de R$ 64+ pra virar kit. */
   function dicaKitHtml(r) {
     var k = regraKit();
     if (!k || !r) return '';
@@ -3107,7 +3107,7 @@
     var g = SA.guias[m[1]];
     if (!g) { naoIndexar(true); titulo('Página não encontrada'); app.innerHTML = '<div class="container institucional"><h1 class="display">Essa página não existe.</h1><p><a href="/guia" data-link>Ver os guias →</a></p></div>'; return; }
     titulo(g.t, g.d);
-    app.innerHTML = SA.guiaHtml(m[1], g, fmt(estado.precoMinimo || 49));
+    app.innerHTML = SA.guiaHtml(m[1], g, fmt(estado.precoMinimo || 48.23));
   }
   function viewAjuda() {
     titulo('Ajuda', 'Central de ajuda da Só Armação: como comprar, entrega, pagamento, trocas e devoluções.');

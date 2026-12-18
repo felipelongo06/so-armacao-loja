@@ -131,7 +131,7 @@ const pctLoja = (cat) => Number(cat?.regras?.desconto_pct ?? 30) || 0;
 function precoMinimo(cat) {
   let min = null;
   for (const p of cat.produtos || []) for (const v of p.variacoes || []) if (vende(v) && (min == null || v.preco < min)) min = v.preco;
-  return min ?? 49;
+  return min ?? 48.23;
 }
 
 // Mesma busca do app.js (produtoPorRota): código, slug, endereço de SEO, SKU de uma cor
@@ -331,7 +331,7 @@ function paginaKitPronto(cat, tipoKit, chave) {
   const f = (k?.fixos || []).find((x) => x.kit === tipoKit && x.slug === chave);
   const itens = f ? f.skus.map((s) => acharProduto(cat, s)) : [];
   if (!f || !KITS_NOMES[tipoKit] || itens.some((a) => !a?.variacao)) return null;
-  const preco = Number(k.preco) || 119.9;
+  const preco = Number(k.preco) || 127.9;
   const soma = Math.round(itens.reduce((t, a) => t + Number(a.variacao.preco || 0), 0) * 100) / 100;
   const estoque = Math.min(...itens.map((a) => Number(a.variacao.estoque) || 0));
   const nome = itens.map((a) => nomeModeloKit(a.produto.nome)).join(' + ');

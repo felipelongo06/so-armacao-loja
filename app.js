@@ -1737,11 +1737,45 @@
     var calc = function (n) { var s = 0; for (var i = 0; i < n; i++) s += parseInt(c[i], 10) * (n + 1 - i); var r = (s * 10) % 11; return r === 10 ? 0 : r; };
     return calc(9) === parseInt(c[9], 10) && calc(10) === parseInt(c[10], 10);
   }
+  // E-mail com erro de digitação ("gmail.vom", "gmial.com", "hotmail.con") fazia o Asaas
+  // recusar o pagamento (18/12/2026). Corrige o que é certeza ao sair do campo e antes de pagar;
+  // o servidor faz a mesma correção e ainda confere se o domínio existe.
+  var PROVEDORES_EMAIL = {
+    gmail: 'gmail gmai gmial gmal gamil gnail gmil gmaill gmsil gmali gemail gimail gmaio gmaik gmaul gmeil hmail fmail gmail2 gmaiil gmaail ggmail gmmail gail gml',
+    hotmail: 'hotmail hotmial hotmal hotmai hotmil hotamil hormail hotmaill hotmeil hotmsil hotnail hitmail homail hotail hotmali hoymail hotmaio rotmail hotimail hootmail',
+    outlook: 'outlook outlok outloo outllok otlook outlool outloock outook putlook oulook outlouk outlokk outilook',
+    yahoo: 'yahoo yaho yahooo yhaoo yhoo yahho yaoo tahoo',
+    icloud: 'icloud iclod icoud icluod iclud icloude iclould icould icloid'
+  };
+  var TYPO_EMAIL = {};
+  Object.keys(PROVEDORES_EMAIL).forEach(function (certo) { PROVEDORES_EMAIL[certo].split(' ').forEach(function (e) { TYPO_EMAIL[e] = certo; }); });
+  var COM_ERRADO = /\.(con|vom|cpm|xom|cim|coom|comm|cmo|ocm|comn|cok|coim|cxom|copm|cvom|coml|comj|cpom|ccom|vcom|xcom|om|cm|c|co)$/;
+  function corrigirEmail(e) {
+    var v = String(e || '').trim().toLowerCase().replace(/\s+/g, '').replace(/,/g, '.').replace(/\.+$/, '').replace(/@+/g, '@');
+    var arroba = v.lastIndexOf('@');
+    if (arroba <= 0) return v;
+    var usuario = v.slice(0, arroba).replace(/\.+$/, '');
+    var dominio = v.slice(arroba + 1).replace(/^\.+/, '').replace(/\.{2,}/g, '.');
+    dominio = dominio.replace(/\.com\.?b[rt]?r?$/, '.com.br').replace(/\.combr$/, '.com.br').replace(/\.br\.com$/, '.com.br');
+    var partes = dominio.split('.');
+    var provedor = TYPO_EMAIL[partes[0]];
+    var brasil = /\.com?\.br$|\.br$/.test(dominio) && !/\.com$/.test(dominio);
+    if (provedor === 'gmail' || provedor === 'icloud') dominio = provedor + '.com';
+    else if (provedor) dominio = provedor + '.com' + (brasil ? '.br' : '');
+    else if (COM_ERRADO.test(dominio) && partes.length === 2) dominio = dominio.replace(COM_ERRADO, '.com');
+    else dominio = dominio.replace(/\.(con|vom|cpm|xom|cim|coom|comm|cmo|ocm|comn)\.br$/, '.com.br');
+    return usuario + '@' + dominio;
+  }
+  function emailOk(e) {
+    var v = String(e || '').trim();
+    if (v.length > 120 || /\.\./.test(v)) return false;
+    return /^[a-z0-9_%+-]+(\.[a-z0-9_%+-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}$/i.test(v);
+  }
   function validarForm(f) {
     var erros = {};
     if (!f.nome || f.nome.trim().length < 3 || f.nome.trim().indexOf(' ') < 0) erros.nome = 'Informe o nome completo.';
     if (!cpfValido(f.cpf)) erros.cpf = 'CPF inválido.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email || '')) erros.email = 'E-mail inválido.';
+    if (!emailOk(f.email)) erros.email = 'E-mail inválido. Confira se digitou certo (ex.: nome@gmail.com).';
     if (!telefoneOk(f.telefone)) erros.telefone = digitos(f.telefone).length < 10 ? 'Informe o WhatsApp com DDD.' : 'Digite só o DDD + número, sem o +55. Ex.: (11) 98888-7777.';
     if (digitos(f.cep).length !== 8) erros.cep = 'CEP inválido.';
     if (!f.numero || !String(f.numero).trim()) erros.numero = 'Informe o número.';
@@ -1903,7 +1937,20 @@
         }).catch(function () { perfilEnviado = ''; });
       }, 700);
     }
-    estado.aoSairDoCampo = function (el) { if (g === geracao && CAMPOS_PERFIL.indexOf(el.name) >= 0) salvarPerfilConta(); };
+    // Ao sair do e-mail: corrige erro de digitação e avisa embaixo do campo, pra pessoa conferir.
+    function consertarEmail(el) {
+      if (!el || el.name !== 'email' || !el.value) return;
+      var certo = corrigirEmail(el.value);
+      if (certo === el.value) return;
+      var mudouDominio = certo.split('@')[1] !== String(el.value).trim().toLowerCase().split('@')[1];
+      el.value = certo; f.email = certo; gravar('sa_checkout', f, sessionStorage);
+      var caixa = el.closest('.campo');
+      if (caixa && mudouDominio) {
+        var nota = caixa.querySelector('.ajuda') || caixa.appendChild(document.createElement('span'));
+        nota.className = 'ajuda'; nota.textContent = 'Corrigimos para ' + certo + '. Confira se está certo.';
+      }
+    }
+    estado.aoSairDoCampo = function (el) { if (g !== geracao) return; consertarEmail(el); if (CAMPOS_PERFIL.indexOf(el.name) >= 0) salvarPerfilConta(); };
     app.onchange = function (e) {
       var el = e.target;
       if (el.name === 'sa_hp') estado.armadilha = el.value;
@@ -1919,6 +1966,7 @@
     app.onsubmit = function (e) {
       if (!e.target.matches('[data-action="checkout"]')) return;
       e.preventDefault();
+      if (f.email) { f.email = corrigirEmail(f.email); var campoEmail = document.getElementById('f-email'); if (campoEmail) campoEmail.value = f.email; }
       erros = validarForm(f);
       if (Object.keys(erros).length) { render(ultimaCotacao, 'Confere os campos destacados.', false); var primeiro = document.querySelector('.campo.invalido input'); if (primeiro) primeiro.focus(); return; }
       render(ultimaCotacao, '', true);

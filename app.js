@@ -192,7 +192,7 @@
     porCodigo: {},         // codigo (maiúsculo) -> produto
     porSku: {},            // sku (maiúsculo) -> { produto, variacao }
     // kit: padrão até o catálogo (ou um catálogo antigo guardado no navegador) trazer a regra do servidor.
-    regras: { desconto_pct: 30, leve2_pct: 0, max_unidades: 20, kit: { preco: 119.9, minimo_unidade: 60, unidades: 2, acumula_cupom: false } },
+    regras: { desconto_pct: 30, leve2_pct: 0, max_unidades: 20, kit: { preco: 127.9, minimo_unidade: 64, unidades: 2, acumula_cupom: false } },
     precoMinimo: null,
     carrinho: ler('sa_cart_v2', []),
     cep: ler('sa_cep', ''),
@@ -2882,7 +2882,7 @@
   var PAGINAS = SA.paginas;
   // Páginas de categoria (/armacoes/...) e guias (/guia/...): textos em conteudo.js.
   // ---------------------------------------------------------------------------
-  // Kit 2 por R$ 119,90 (02/12/2026): 2 óculos de sol, 2 de grau ou 1 de grau + 1 de sol.
+  // Kit 2 por R$ 127,90 (era R$ 119,90 até 18/12/2026; o preço vem de regras.kit do /api/catalogo): 2 óculos de sol, 2 de grau ou 1 de grau + 1 de sol.
   // Entra todo óculos que custa (já com o desconto da loja) regras.kit.minimo_unidade ou mais
   // (R$ 60): qualquer par soma mais que o kit. Quem cobra é o servidor (/api/cotar): ele forma
   // os kits sozinho com os óculos do carrinho. Não acumula com cupom.
@@ -2893,7 +2893,7 @@
     { slug: 'grau-e-sol', t: 'Kit 1 armação de grau + 1 óculos de sol', curto: '1 de grau + 1 de sol', tipos: ['grau', 'sol'] }
   ];
   function regraKit() { return estado.regras && estado.regras.kit && estado.regras.kit.preco > 0 ? estado.regras.kit : null; }
-  function precoKit() { var k = regraKit(); return k ? k.preco : 119.9; }
+  function precoKit() { var k = regraKit(); return k ? k.preco : 127.9; }
   function elegivelKit(v) { var k = regraKit(); return !!(k && v && v.preco >= k.minimo_unidade); }
   function tipoDaCor(p, v) { return (v && v.tipo) || p.tipo; }
   function combinaTipo(t, quer) { return t === quer || t === 'grau-e-sol'; }

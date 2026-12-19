@@ -3052,7 +3052,7 @@
           '<span class="btn btn-laranja btn-bloco">Montar meu kit →</span></div></a>';
       }).join('') + '</div>' +
       (function () { var l = kitsProntos(); return l.length ? '<h2 class="display kits-prontos-tit">Kits prontos</h2><p class="kits-prontos-sub">Já escolhemos os pares. É só adicionar ao carrinho, ou trocar um dos modelos.</p>' + cardsKitsProntos(l) : ''; })() +
-      '<p class="kits-nota">Valem os óculos a partir de ' + h(fmt(regraKit().minimo_unidade)) + ' · Armações de grau vão sem lente: é só levar na sua ótica · O kit não acumula com cupom · Com 4 óculos, são 2 kits</p>' +
+      '<p class="kits-nota">Valem os óculos a partir de ' + h(fmt(regraKit().minimo_unidade)) + ' · Armações de grau vão sem lente: é só levar na sua ótica · Cupom de desconto também vale no kit (menos o PRIMEIRACOMPRA) · Com 4 óculos, são 2 kits</p>' +
       '</div></section>';
     track('view_promotion', { promotion_id: 'kit_2', promotion_name: 'Kit 2 por ' + fmt(precoKit()) });
   }
@@ -3091,7 +3091,7 @@
     var prontos = passo === 0 ? kitsProntos(kit.slug) : [];
     if (prontos.length) corpo = '<h2 class="kit-passo">Kits prontos <small>(é só adicionar)</small></h2>' + cardsKitsProntos(prontos) + corpo;
     app.innerHTML = '<section class="secao kits-montar"><div class="container">' + topo + '<div class="kit-slots">' + slots + '</div>' + corpo +
-      '<p class="kits-nota">Armações de grau vão sem lente. O kit não acumula com cupom.</p></div></section>';
+      '<p class="kits-nota">Armações de grau vão sem lente. Cupom de desconto também vale no kit (menos o PRIMEIRACOMPRA).</p></div></section>';
   }
   function kitAcao(acao, el) {
     var kit = KITS.filter(function (k) { return estado.kitEscolha && k.slug === estado.kitEscolha.slug; })[0];

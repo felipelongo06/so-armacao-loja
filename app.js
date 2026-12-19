@@ -593,17 +593,17 @@
     // 1ª compra: o servidor manda quanto o pedido fica com o PRIMEIRACOMPRA (mesma regra
     // que cobra). Mostra o valor e aplica com um toque; o CPF confirma no checkout.
     // Campo pra digitar qualquer cupom (criado no painel): aparece sempre, inclusive junto da sugestão do PRIMEIRACOMPRA.
+    // Sempre aberto (nada de "clique pra abrir"): rótulo + campo + Aplicar.
     var campo = function (rotulo) {
-      return '<details class="cupom"><summary>' + rotulo + '</summary><div class="cupom-linha">' +
-        '<input id="cupom" name="cupom_codigo" autocomplete="off" autocapitalize="characters" placeholder="Código do cupom" maxlength="40">' +
-        '<button type="button" class="btn btn-verde" data-action="aplicar-cupom">Aplicar</button></div></details>';
+      return '<div class="cupom cupom-aberto"><label for="cupom" class="cupom-rotulo">' + rotulo + '</label><div class="cupom-linha">' +
+        '<input id="cupom" name="cupom_codigo" autocomplete="off" autocapitalize="characters" placeholder="Digite o código" maxlength="40">' +
+        '<button type="button" class="btn btn-verde" data-action="aplicar-cupom">Aplicar</button></div></div>';
     };
     var pv = d && d.previa_cupom;
     if (pv && !jaComprou()) {
-      return '<div class="previa-1a previa-cupom"><span>1ª compra? Com o cupom ' + h(pv.codigo) + (pv.total != null ? ' seu total fica' : ' os óculos ficam por') + '</span><strong>' + h(fmt(pv.total != null ? pv.total : pv.produtos)) + '</strong>' +
+      return campo('Tem cupom de desconto?') + '<div class="previa-1a previa-cupom"><span>1ª compra? Com o cupom ' + h(pv.codigo) + (pv.total != null ? ' seu total fica' : ' os óculos ficam por') + '</span><strong>' + h(fmt(pv.total != null ? pv.total : pv.produtos)) + '</strong>' +
         '<small>' + pv.pct + '% OFF no preço cheio, no lugar dos ' + pctDesconto() + '% · mais ' + h(fmt(pv.economia_extra)) + ' de desconto · confirmado pelo CPF no checkout</small>' +
-        '<button type="button" class="btn btn-verde" data-action="aplicar-cupom" data-cupom="' + h(pv.codigo) + '">Aplicar cupom</button></div>' +
-        campo('Tem outro cupom?');
+        '<button type="button" class="btn btn-verde" data-action="aplicar-cupom" data-cupom="' + h(pv.codigo) + '">Aplicar cupom</button></div>';
     }
     return campo('Tem cupom de desconto?');
   }

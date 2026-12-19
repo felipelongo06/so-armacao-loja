@@ -1638,7 +1638,11 @@
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 200);
   }
 
+  // "Cupom X -10%", "Cupom X" (valor em R$) ou "1ª compra -5%": mesma regra do servidor (lib/cupons.js rotuloDescontoCupom).
+  function rotuloCupom(cupom, pct) { return (cupom ? 'Cupom ' + h(cupom) : '1ª compra') + (Number(pct) > 0 ? ' -' + h(pct) + '%' : ''); }
   function progressoLeve(r) {
+    // Cupom do painel: soma por cima dos 30% da loja.
+    if (r && r.cupom && r.cupom_sobre_loja) return '<div class="progresso"><span class="msg">✓ ' + pctDesconto() + '% OFF da loja + cupom ' + h(r.cupom) + ': mais ' + h(fmt(r.desconto_primeira)) + ' de desconto</span><div class="barra"><i style="width:100%"></i></div></div>';
     if (r && r.cupom) return '<div class="progresso"><span class="msg">✓ Cupom ' + h(r.cupom) + ': ' + h(r.desconto_primeira_pct) + '% OFF no lugar dos ' + pctDesconto() + '% da loja</span><div class="barra"><i style="width:100%"></i></div></div>';
     if (!pctDesconto()) return '';
     return '<div class="progresso"><span class="msg">✓ ' + pctDesconto() + '% OFF aplicado em todos os óculos do carrinho</span><div class="barra"><i style="width:100%"></i></div></div>';
@@ -1650,7 +1654,7 @@
     var subtotalPago = Math.round((r.subtotal - (r.desconto || 0)) * 100) / 100;
     return '<div class="resumo-linha"><span>Subtotal (' + r.unidades + ' ' + (r.unidades === 1 ? 'armação' : 'armações') + ')</span><span>' + h(fmt(subtotalPago)) + '</span></div>' +
       (r.desconto > 0 ? '<div class="resumo-linha desconto"><span>Você economiza ' + (r.desconto_pct || pctDesconto()) + '% (já no preço)</span><span>' + h(fmt(r.desconto)) + '</span></div>' : '') +
-      (r.desconto_primeira > 0 ? '<div class="resumo-linha desconto"><span>' + (r.cupom ? 'Cupom ' + h(r.cupom) : '1ª compra') + ' -' + r.desconto_primeira_pct + '%</span><span>-' + h(fmt(r.desconto_primeira)) + '</span></div>' : '') +
+      (r.desconto_primeira > 0 ? '<div class="resumo-linha desconto"><span>' + rotuloCupom(r.cupom, r.desconto_primeira_pct) + '</span><span>-' + h(fmt(r.desconto_primeira)) + '</span></div>' : '') +
       linhaKitHtml(r) +
       '<div class="resumo-linha"><span>Frete' + (r.frete_titulo ? ' · ' + h(r.frete_titulo) : '') + (r.frete_prazo ? ' <small>(' + h(r.frete_prazo) + ')</small>' : '') + '</span><span>' + (r.frete == null ? 'informe o CEP' : (r.frete === 0 ? (r.frete_economia > 0 ? '<s>' + h(fmt(r.frete_economia)) + '</s> ' : '') + '<strong class="verde">grátis</strong>' : h(fmt(r.frete)))) + '</span></div>' +
       '<div class="resumo-linha total"><span>Total</span><span class="num">' + h(fmt(r.total)) + '</span></div>';
@@ -2572,7 +2576,7 @@
           '<div class="painel conta-bloco"><strong>Itens</strong>' + p.itens.map(function (i) { return itemPedidoHtml(p, i, true); }).join('') +
             '<div class="conta-totais">' + linha('Subtotal', h(fmt(p.subtotal))) +
               (p.desconto > 0 ? linha('Desconto -' + h(p.desconto_pct) + '%', '-' + h(fmt(p.desconto)), 'verde') : '') +
-              (p.desconto_primeira > 0 ? linha('1ª compra -' + h(p.desconto_primeira_pct) + '%', '-' + h(fmt(p.desconto_primeira)), 'verde') : '') +
+              (p.desconto_primeira > 0 ? linha(rotuloCupom(p.cupom, p.desconto_primeira_pct), '-' + h(fmt(p.desconto_primeira)), 'verde') : '') +
               linha('Frete' + (p.frete_prazo ? ' <small>(' + h(p.frete_prazo) + ')</small>' : ''), p.frete ? h(fmt(p.frete)) : 'grátis') +
               linha('<strong>Total</strong>', '<strong>' + h(fmt(p.total)) + '</strong>') + '</div>' +
             '<button class="btn btn-contorno btn-mini" data-action="comprar-novamente" data-pedido="' + h(p.id) + '">Comprar novamente</button></div>' +

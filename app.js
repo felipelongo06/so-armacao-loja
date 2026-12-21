@@ -2554,7 +2554,7 @@
         '<div class="cupom-linha"><input id="copia" readonly value="' + h(e.link) + '" aria-label="Seu link"><button type="button" class="btn btn-verde btn-mini" data-action="copiar-embaixador">Copiar link</button></div></div>' +
       '<div class="conta-destaques" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">' +
         cartao('Vendas', t.vendido, (t.pedidos || 0) + ' pedido' + (t.pedidos === 1 ? '' : 's')) +
-        cartao('A liberar', t.a_liberar, 'libera ' + h(e.dias_para_liberar) + ' dias após o pagamento') +
+        cartao('A liberar', t.a_liberar, 'libera ' + h(e.dias_para_liberar) + ' dias após a venda') +
         cartao('Liberada', t.liberada, 'entra no próximo Pix') +
         cartao('Já recebida', t.paga, '') +
       '</div>' +
@@ -2566,7 +2566,7 @@
       ((e.pagamentos || []).length ? '<h2 class="conta-h2">Pagamentos recebidos</h2><div class="painel">' + e.pagamentos.map(function (p) {
           return '<div class="conta-linha"><span>' + h(dataBr(p.data)) + ' · ' + p.pedidos + ' pedido' + (p.pedidos === 1 ? '' : 's') + '</span><strong>' + h(fmt(p.valor)) + '</strong></div>';
         }).join('') + '</div>' : '') +
-      '<div class="painel conta-bloco conta-explica"><strong>Como funciona</strong><span>A comissão é sobre o valor pago nos óculos (sem o frete). Ela libera ' + h(e.dias_para_liberar) + ' dias depois do pagamento do pedido, depois do prazo de troca, e pagamos por Pix. Pedido estornado não gera comissão.</span>' +
+      '<div class="painel conta-bloco conta-explica"><strong>Como funciona</strong><span>A comissão é sobre o valor pago nos óculos (sem o frete). Pagamos por Pix ' + h(e.dias_para_liberar) + ' dias depois de cada venda (depois do prazo de troca). Pedido estornado não gera comissão.</span>' +
         '<strong>Combinados</strong><span>Não comente o cupom em posts da Só Armação nem de outros perfis e não mande o cupom por mensagem privada para quem não pediu.</span></div>';
   }
   function renderConta(aba, id, d) {

@@ -675,7 +675,7 @@
     { re: /^\/avaliar\/([A-Za-z0-9_-]{20,64})\/?$/, view: viewAvaliar, nav: 'modelos', semCatalogo: true },
     { re: /^\/entrar\/?$/, view: viewEntrar, nav: 'conta' },
     { re: /^\/conta\/confirmar\/?$/, view: viewConfirmarConta, nav: 'conta' },
-    { re: /^\/conta(?:\/(compras|favoritos|avaliacoes|pagamentos|atendimentos))?(?:\/(SA-[A-Z0-9]+-[A-Z0-9]{4}|\d{1,9}))?\/?$/, view: viewConta, nav: 'conta' },
+    { re: /^\/conta(?:\/(compras|favoritos|avaliacoes|pagamentos|atendimentos|embaixador))?(?:\/(SA-[A-Z0-9]+-[A-Z0-9]{4}|\d{1,9}))?\/?$/, view: viewConta, nav: 'conta' },
     { re: /^\/atendimento\/([A-Za-z0-9_-]{20,128})\/?$/, view: viewAtendimento, nav: 'ajuda', semCatalogo: true },
     { re: /^\/(quem-somos|como-comprar|entrega|pagamento|trocas-e-devolucoes|privacidade|termos|contato)\/?$/, view: viewInstitucional, nav: 'ajuda' }
   ];
@@ -2541,8 +2541,37 @@
       '</div>' +
       '<p class="conta-ajuda">Troca grátis em até 7 dias úteis após o recebimento.</p>';
   }
+  // Embaixador (lib/embaixadores.js no servidor): só para o e-mail cadastrado no painel.
+  var ICONE_EMBAIXADOR = 'M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.6 6.5 19.5l1-6.3L3 8.9 9 8zM12 22v-5';
+  function menuConta(d) { return d && d.embaixador ? MENU_CONTA.concat([['embaixador', 'Embaixador', ICONE_EMBAIXADOR]]) : MENU_CONTA; }
+  function embaixadorHtml(e) {
+    var t = e.totais || {};
+    var cartao = function (rot, v, extra) { return '<div class="painel conta-bloco"><small>' + rot + '</small><strong style="font-size:22px">' + h(fmt(v || 0)) + '</strong>' + (extra ? '<small>' + extra + '</small>' : '') + '</div>'; };
+    return '<h1 class="conta-titulo">Embaixador Só Armação</h1>' +
+      (e.ativo ? '' : '<div class="painel"><p>Seu cupom está pausado no momento. Fale com a gente pelo WhatsApp.</p></div>') +
+      '<div class="painel conta-bloco"><strong>Seu cupom: <span style="font-size:22px">' + h(e.cupom) + '</span></strong>' +
+        '<span>Quem usar ganha ' + h(e.desconto_pct) + '% a mais de desconto, por cima dos 30% do site (vale também no Kit 2 óculos). Você ganha <b>' + h(e.comissao_pct) + '%</b> sobre o valor dos óculos de cada pedido pago com ele.</span>' +
+        '<div class="cupom-linha"><input id="copia" readonly value="' + h(e.link) + '" aria-label="Seu link"><button type="button" class="btn btn-verde btn-mini" data-action="copiar-embaixador">Copiar link</button></div></div>' +
+      '<div class="conta-destaques" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">' +
+        cartao('Vendas', t.vendido, (t.pedidos || 0) + ' pedido' + (t.pedidos === 1 ? '' : 's')) +
+        cartao('A liberar', t.a_liberar, 'libera ' + h(e.dias_para_liberar) + ' dias após o pagamento') +
+        cartao('Liberada', t.liberada, 'entra no próximo Pix') +
+        cartao('Já recebida', t.paga, '') +
+      '</div>' +
+      '<h2 class="conta-h2">Suas vendas</h2>' +
+      ((e.vendas || []).length ? '<div class="painel"><div class="rolar"><table style="width:100%"><thead><tr><th>Data</th><th>Pedido</th><th>Óculos</th><th>Sua comissão</th><th>Situação</th></tr></thead><tbody>' +
+        e.vendas.map(function (v) {
+          return '<tr><td>' + h(dataBr(v.data)) + '</td><td>' + h(v.pedido) + '</td><td>' + h(fmt(v.valor)) + '</td><td><strong>' + h(fmt(v.comissao)) + '</strong></td><td>' + h(v.situacao_rotulo) + (v.situacao === 'a_liberar' ? ' em ' + h(dataBr(v.libera_em)) : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>' : '<div class="painel"><p>Nenhuma venda com o seu cupom ainda. Compartilhe o link acima!</p></div>') +
+      ((e.pagamentos || []).length ? '<h2 class="conta-h2">Pagamentos recebidos</h2><div class="painel">' + e.pagamentos.map(function (p) {
+          return '<div class="conta-linha"><span>' + h(dataBr(p.data)) + ' · ' + p.pedidos + ' pedido' + (p.pedidos === 1 ? '' : 's') + '</span><strong>' + h(fmt(p.valor)) + '</strong></div>';
+        }).join('') + '</div>' : '') +
+      '<div class="painel conta-bloco conta-explica"><strong>Como funciona</strong><span>A comissão é sobre o valor pago nos óculos (sem o frete). Ela libera ' + h(e.dias_para_liberar) + ' dias depois do pagamento do pedido, depois do prazo de troca, e pagamos por Pix. Pedido estornado não gera comissão.</span>' +
+        '<strong>Combinados</strong><span>Não comente o cupom em posts da Só Armação nem de outros perfis e não mande o cupom por mensagem privada para quem não pediu.</span></div>';
+  }
   function renderConta(aba, id, d) {
-    var menu = '<aside class="conta-menu"><nav aria-label="Minha conta">' + MENU_CONTA.map(function (x) {
+    if (aba === 'embaixador' && !d.embaixador) aba = '';
+    var menu = '<aside class="conta-menu"><nav aria-label="Minha conta">' + menuConta(d).map(function (x) {
       return '<a href="/conta' + (x[0] ? '/' + x[0] : '') + '" data-link class="' + (x[0] === aba ? 'ativo' : '') + '">' + iconeConta(x[2]) + '<span>' + h(x[1]) + '</span></a>';
     }).join('') + '<button type="button" data-action="sair">' + iconeConta('M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4') + '<span>Sair</span></button></nav></aside>';
     var corpo = '';
@@ -2567,7 +2596,7 @@
             '<span class="favs-num">' + favs + '</span><span class="favs-rotulo">' + (favs === 1 ? 'modelo salvo' : 'modelos salvos') + '</span><span class="favs-ir">Ver favoritos →</span></a>' +
         '</div>' +
         '<h2 class="conta-h2">Acesso rápido</h2><div class="conta-rapido">' +
-          MENU_CONTA.slice(1).map(function (x) { return '<a href="/conta/' + x[0] + '" data-link>' + iconeConta(x[2]) + '<span>' + h(x[1]) + '</span></a>'; }).join('') +
+          menuConta(d).slice(1).map(function (x) { return '<a href="/conta/' + x[0] + '" data-link>' + iconeConta(x[2]) + '<span>' + h(x[1]) + '</span></a>'; }).join('') +
           '<a href="/contato" data-link>' + iconeConta('M12 21a9 9 0 1 0-8-4.9L3 21l4.9-1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6M12 16.5v.01') + '<span>Ajuda</span></a>' +
         '</div>';
     } else if (aba === 'compras' && id) {
@@ -2631,6 +2660,8 @@
             '<div class="conta-pedido-info"><strong>' + h(t.assunto) + '</strong><small>' + h(t.categoria_rotulo || t.categoria) + (t.pedido ? ' · Pedido ' + h(t.pedido) : '') + ' · atualizado em ' + h(dataBr(t.atualizado_em || t.criado_em, true)) + '</small></div>' +
             pilulaAtend(t) + '</a>';
         }).join('') + '</div>' : '<div class="painel"><p>Você ainda não abriu nenhum atendimento. Dúvida, troca ou problema com um pedido? Toque em <strong>Novo atendimento</strong>.</p></div>');
+    } else if (aba === 'embaixador') {
+      corpo = embaixadorHtml(d.embaixador);
     } else if (aba === 'pagamentos') {
       corpo = '<h1 class="conta-titulo">Métodos de pagamento</h1>' +
         ((d.cartoes || []).length ? '<div class="conta-lista">' + d.cartoes.map(function (c) {
@@ -3272,6 +3303,12 @@
       track('select_shipping_option', { shipping_tier: estado.freteOpcao });
       geracao++;
       if (/\/checkout\/?$/.test(location.pathname)) viewCheckout(); else viewCarrinho();
+    }
+    else if (acao === 'copiar-embaixador') {
+      var lk = document.getElementById('copia');
+      var ok2 = function () { toast('Link copiado. É só colar no story ou na bio!'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lk.value).then(ok2, function () { lk.select(); document.execCommand('copy'); ok2(); });
+      else { lk.select(); document.execCommand('copy'); ok2(); }
     }
     else if (acao === 'copiar') {
       var inp = document.getElementById('copia');

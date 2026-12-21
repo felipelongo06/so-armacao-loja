@@ -1062,3 +1062,10 @@ body[data-tela="pagamento"] .wa-botao, body[data-tela="pagamento"] .wa-painel { 
   .busca { order: 3; flex: 1 1 100%; max-width: none; height: 40px; }
   .busca input { font-size: 16px; } /* 16px: o iPhone não dá zoom ao tocar */
 }
+
+/* Voltou do cartão sem pagar: oferece o Pix */
+.cartao-voltou { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 14px 16px; margin: 0 0 14px; border-radius: var(--raio); background: var(--branco); border: 2px solid var(--verde); }
+.cartao-voltou strong { display: block; font-size: 16px; }
+.cartao-voltou span { display: block; font-size: 14px; color: var(--texto-suave); }
+.cartao-voltou .btn { flex: 0 0 auto; }
+.pag-opcao .dica-app { display: block; margin-top: 8px; font-size: 13px; color: var(--laranja-escuro, #b45309); }

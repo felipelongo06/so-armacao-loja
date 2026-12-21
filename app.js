@@ -1685,6 +1685,30 @@
     if (!r) return 'Fechar pedido →';
     return 'Fechar pedido · ' + h(fmt(r.total));
   }
+  // Voltou da página de cartão do Asaas sem pagar (botão voltar ou "cancelar"): oferece o Pix
+  // na hora. No navegador do Instagram o cartão fecha bem menos que o Pix (3DS/app do banco).
+  // Um pedido novo no Pix faz o e-mail de "pagamento não concluído" do cartão não sair.
+  function cartaoNaoConcluido() {
+    var p = ler('sa_pedido_pendente', null, sessionStorage);
+    return p && p.asaas && p.em && Date.now() - p.em < 3 * 3600e3 ? p : null;
+  }
+  function navegadorDeApp() { return /Instagram|FBAN|FBAV|FB_IAB/i.test(navigator.userAgent || ''); }
+  function cartaoVoltouHtml() {
+    if (!cartaoNaoConcluido()) return '';
+    return '<div class="cartao-voltou" role="status"><div><strong>Não conseguiu pagar no cartão?</strong><span>Pague no Pix: o pedido confirma em segundos, sem depender do banco aprovar o cartão.</span></div>' +
+      '<button class="btn btn-verde" type="button" data-action="trocar-pix">Pagar no Pix</button></div>';
+  }
+  function trocarParaPix() {
+    var p = cartaoNaoConcluido();
+    track('cartao_voltou_pix', { value: p && p.total || 0, pedido_cartao: p && p.id });
+    apagar('sa_pedido_pendente', sessionStorage);
+    estado.form = estado.form || {};
+    estado.form.metodo = 'PIX'; estado.formTocado = true;
+    gravar('sa_checkout', estado.form, sessionStorage);
+    estado.pixAuto = true;   // o checkout gera o Pix sozinho se os dados estiverem completos
+    if (/\/checkout\/?$/.test(location.pathname)) { geracao++; viewCheckout(); } else navegar('/checkout');
+  }
+
   function viewCarrinho() {
     carrinhoDoLink();
     titulo('Carrinho');
@@ -1696,6 +1720,7 @@
       var itens = resumo ? resumo.itens : estado.carrinho.map(function (i) { return { sku: i.sku, nome: i.nome + (i.cor ? ' — ' + i.cor : ''), qty: i.qty, preco: i.preco, total: i.preco * i.qty, imagem: i.imagem }; });
       var unidades = resumo ? resumo.unidades : unidadesCarrinho();
       app.innerHTML = '<div class="container"><div class="secao-titulo" style="margin-top:20px"><h1 class="display" style="font-size:clamp(30px,6vw,48px)">Carrinho</h1><a class="link" href="/modelos" data-link>Continuar comprando</a></div>' +
+        cartaoVoltouHtml() +
         '<div class="carrinho"><div>' + progressoLeve(resumo && resumo.resumo) + '<div class="itens" style="margin-top:10px">' +
           itens.map(function (it) {
             var local = estado.carrinho.find(function (c) { return c.sku === it.sku; }) || {};
@@ -1823,6 +1848,7 @@
           // só robô que preenche tudo o completa. O backend recusa o pedido se vier preenchido.
           '<div class="armadilha" aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden"><label for="sa_hp">Não preencha</label><input id="sa_hp" name="sa_hp" type="text" tabindex="-1" autocomplete="off" value=""></div>' +
           '<div class="painel form-grid">' +
+            cartaoVoltouHtml() +
             ofertaLeve2Html(r) +
             '<h2 class="display">Seus dados</h2>' +
             (logado ? '<p class="checkout-conta">Comprando como <strong>' + h((sessaoLocal().user || {}).email || '') + '</strong> · <a href="/conta" data-link>Minha conta</a></p>'
@@ -1845,6 +1871,7 @@
               }).join('') +
               '<label class="pag-opcao' + (f.metodo === 'CREDIT_CARD' ? ' ativo' : '') + '"><input type="radio" name="metodo" value="CREDIT_CARD"' + (f.metodo === 'CREDIT_CARD' ? ' checked' : '') + '><div><strong>Cartão de crédito</strong><span>Pagamento numa página segura da operadora. Parcele em até 6x.</span>' +
                 (f.metodo === 'CREDIT_CARD' ? parcelasHtml(r, true) : '') +
+                (f.metodo === 'CREDIT_CARD' && navegadorDeApp() ? '<span class="dica-app">Você está no navegador do Instagram, onde o cartão às vezes trava na confirmação do banco. Se acontecer, pague no Pix ou abra o site no seu navegador (toque em ⋯ e em “Abrir no navegador”).</span>' : '') +
               '</div></label>' +
             '</div>' +
             // Autorização de WhatsApp (marketing, ex.: lembrete do carrinho). Sempre desmarcada: só a pessoa marca.
@@ -1906,6 +1933,13 @@
       if (mudouCep || (mudouCpf && (oferta1aAtiva() || estado.cupom))) recotar(); else render(ultimaCotacao, '', false);
     }).catch(function () { /* conta fora do ar: segue como visitante */ });
     recotar().then(function () {
+      if (g === geracao && estado.pixAuto) {
+        estado.pixAuto = false;
+        var form = app.querySelector('form[data-action="checkout"]');
+        if (form && ultimaCotacao && f.metodo === 'PIX') {
+          if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        }
+      }
       if (ultimaCotacao) track('begin_checkout', { value: ultimaCotacao.resumo.total, items: ultimaCotacao.resumo.itens.map(function (i) { return { item_id: i.sku, item_name: i.nome, price: i.preco, quantity: i.qty }; }) });
     });
 
@@ -2030,11 +2064,12 @@
           }
           // Só sai do site pra página de pagamento do Asaas, nunca pra outro endereço.
           if (d.metodo === 'CREDIT_CARD' && d.checkout_url && /^https:\/\/([a-z0-9-]+\.)*asaas\.com\//i.test(d.checkout_url)) {
-            gravar('sa_pedido_pendente', { id: d.pedido_id, total: d.resumo && d.resumo.total, metodo: 'CREDIT_CARD', prazo: d.resumo && d.resumo.frete_prazo, full: !!(d.resumo && d.resumo.frete_opcao === 'FULL') }, sessionStorage);
+            gravar('sa_pedido_pendente', { id: d.pedido_id, em: Date.now(), asaas: true, total: d.resumo && d.resumo.total, metodo: 'CREDIT_CARD', prazo: d.resumo && d.resumo.frete_prazo, full: !!(d.resumo && d.resumo.frete_opcao === 'FULL') }, sessionStorage);
             location.href = d.checkout_url; return;
           }
           estado.pix = { pedidoId: d.pedido_id, qr: d.pix.qrcode_base64, copia: d.pix.copia_e_cola, total: d.resumo.total, prazo: d.resumo.frete_prazo, full: d.resumo.frete_opcao === 'FULL', expiraEm: Date.now() + CONFIG.pixJanelaSeg * 1000 };
           gravar('sa_pix', estado.pix, sessionStorage);
+          apagar('sa_pedido_pendente', sessionStorage);
           navegar('/pix');
         })
         .catch(function (e) {
@@ -3272,6 +3307,7 @@
       var a = estado.porSku[String(el.dataset.sku).toUpperCase()];
       if (a) adicionarAoCarrinho(a.produto, a.variacao, acao === 'adicionar');
     }
+    else if (acao === 'trocar-pix') { trocarParaPix(); }
     else if (acao === 'leve2-add') { adicionarLeve2(el.dataset.sku, el.dataset.rotulo); }
     else if (acao === 'kit-escolher' || acao === 'kit-trocar' || acao === 'kit-add') { kitAcao(acao, el); }
     else if (acao === 'leve2pop-fechar') { fecharLeve2Popup(); }
@@ -3428,6 +3464,7 @@
     }
   });
   window.addEventListener('popstate', function () { ssrIndexavel = false; rotear(); });
+  window.addEventListener('pageshow', function (e) { if (e.persisted && /^\/(checkout|carrinho)\/?$/.test(location.pathname)) { geracao++; rotear(); } });
   window.addEventListener('beforeunload', function () {
     if (estado.carrinho.length && !/^\/(confirmacao|pix)/.test(location.pathname)) track('cart_abandon', { reason: 'saida_site', items: unidadesCarrinho() });
   });

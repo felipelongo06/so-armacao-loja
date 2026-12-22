@@ -32,7 +32,7 @@ function carregarDetector() {
     const arquivos = await mp.FilesetResolver.forVisionTasks(MP);
     const criar = (delegate) => mp.FaceLandmarker.createFromOptions(arquivos, {
       baseOptions: { modelAssetPath: `${MP}/face_landmarker.task`, delegate },
-      runningMode: 'VIDEO', numFaces: 1,
+      runningMode: 'VIDEO', numFaces: 1, outputFacialTransformationMatrixes: true,
       minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
     });
     try { detector = await criar('GPU'); } catch (e) { detector = await criar('CPU'); }
@@ -103,6 +103,72 @@ function janela(mascara, w, h, r, max) {
   return out;
 }
 
+function casco(pts) {
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cruz = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const baixo = [], cima = [];
+  for (const p of pts) { while (baixo.length >= 2 && cruz(baixo[baixo.length - 2], baixo[baixo.length - 1], p) <= 0) baixo.pop(); baixo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (cima.length >= 2 && cruz(cima[cima.length - 2], cima[cima.length - 1], p) <= 0) cima.pop(); cima.push(p); }
+  return baixo.slice(0, -1).concat(cima.slice(0, -1));
+}
+// Distância (chanfro 3-4) de cada pixel até o fundo de fora.
+function distanciaAteFora(fora, W, H) {
+  const d = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) d[i] = fora[i] ? 0 : 1e9;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; let v = d[i];
+    if (x > 0) v = Math.min(v, d[i - 1] + 1);
+    if (y > 0) { v = Math.min(v, d[i - W] + 1); if (x > 0) v = Math.min(v, d[i - W - 1] + 1.4); if (x < W - 1) v = Math.min(v, d[i - W + 1] + 1.4); }
+    d[i] = v;
+  }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const i = y * W + x; let v = d[i];
+    if (x < W - 1) v = Math.min(v, d[i + 1] + 1);
+    if (y < H - 1) { v = Math.min(v, d[i + W] + 1); if (x < W - 1) v = Math.min(v, d[i + W + 1] + 1.4); if (x > 0) v = Math.min(v, d[i + W - 1] + 1.4); }
+    d[i] = v;
+  }
+  return d;
+}
+function limparLentes(buraco, fora, W, H) {
+  const col = new Int32Array(W);
+  let minX = W, maxX = -1;
+  for (let i = 0; i < W * H; i++) if (buraco[i]) { const x = i % W; col[x]++; if (x < minX) minX = x; if (x > maxX) maxX = x; }
+  if (maxX < 0) return buraco;
+  // Ponte: coluna com menos abertura perto do meio separa as duas lentes.
+  let corte = (minX + maxX) >> 1, menor = Infinity;
+  for (let x = Math.round(minX + (maxX - minX) * 0.35); x <= Math.round(minX + (maxX - minX) * 0.65); x++) if (col[x] < menor) { menor = col[x]; corte = x; }
+  const dist = distanciaAteFora(fora, W, H);
+  // Espessura do aro: distância típica até o fundo nos pixels de armação colados na lente.
+  const borda = [];
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x;
+    if (buraco[i] || fora[i]) continue;
+    if (buraco[i - 1] || buraco[i + 1] || buraco[i - W] || buraco[i + W]) borda.push(dist[i]);
+  }
+  if (!borda.length) return buraco;
+  borda.sort((a, b) => a - b);
+  const aro = borda[borda.length >> 1] * 1.2 + 1;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const cx = c.getContext('2d');
+  cx.fillStyle = '#fff';
+  for (const [a, b] of [[0, corte], [corte, W]]) {
+    const pts = [];
+    for (let y = 0; y < H; y++) {
+      let e = -1, f = -1;
+      for (let x = a; x < b; x++) if (buraco[y * W + x]) { if (e < 0) e = x; f = x; }
+      if (e >= 0) pts.push([e, y], [f + 1, y + 1]);
+    }
+    if (pts.length < 6) continue;
+    const h = casco(pts);
+    // Engorda o contorno: as hastes encostadas no aro puxam a abertura para dentro.
+    cx.beginPath(); h.forEach(([x, y], i) => (i ? cx.lineTo(x, y) : cx.moveTo(x, y))); cx.closePath(); cx.fill();
+    cx.lineWidth = aro * 1.4; cx.lineJoin = 'round'; cx.strokeStyle = '#fff'; cx.stroke();
+  }
+  const dd = cx.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) out[i] = buraco[i] || (dd[i * 4 + 3] > 127 && !fora[i] && dist[i] > aro) ? 1 : 0;
+  return out;
+}
+
 async function prepararArmacao(url, sol) {
   const chave = url + '|' + (sol ? 's' : 'g');
   if (cacheArmacao.has(chave)) return cacheArmacao.get(chave);
@@ -133,6 +199,19 @@ async function prepararArmacao(url, sol) {
       if (y > 0) semear(i - W); if (y < H - 1) semear(i + W);
     }
 
+    // 1b) Sombra cinza do estúdio encostada no fundo (embaixo da armação): também é fundo.
+    {
+      const cinza = (i) => { const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], mn = Math.min(r, g, b); return mn >= 180 && Math.max(r, g, b) - mn <= 16; };
+      ini = 0; fimF = 0;
+      for (let i = 0; i < n; i++) if (fora[i]) fila[fimF++] = i;
+      while (ini < fimF) {
+        const i = fila[ini++], x = i % W, y = (i / W) | 0;
+        for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
+          if (j >= 0 && !fora[j] && cinza(j)) { fora[j] = 1; fila[fimF++] = j; }
+        }
+      }
+    }
+
     // 2) Lentes transparentes: áreas claras cercadas pela armação. O "fechamento" engole
     //    o que aparece através da lente (hastes, texto "100% nylon").
     let buraco = new Uint8Array(n);
@@ -142,6 +221,21 @@ async function prepararArmacao(url, sol) {
       const r = Math.max(4, Math.round(W * 0.024));
       buraco = janela(janela(buraco, W, H, r, true), W, H, r, false);
       for (let i = 0; i < n; i++) if (buraco[i] && fora[i]) buraco[i] = 0;
+      // A borda biselada da lente aparece como um anel cinza-claro: cresce a abertura por ele.
+      for (let passo = 0; passo < 8; passo++) {
+        const novo = buraco.slice();
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          const i = y * W + x;
+          if (buraco[i] || fora[i]) continue;
+          if (!(buraco[i - 1] || buraco[i + 1] || buraco[i - W] || buraco[i + W])) continue;
+          const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], mn = Math.min(r, g, b), mx = Math.max(r, g, b);
+          if (mn >= 150 && mx - mn <= 40) novo[i] = 1;
+        }
+        buraco = novo;
+      }
+      // Hastes vistas através da lente: o que está dentro do contorno convexo de cada lente e
+      // mais longe da borda de fora que a espessura do aro não é armação.
+      buraco = limparLentes(buraco, fora, W, H);
       for (let i = 0; i < n; i++) if (buraco[i]) { areaBuraco++; somaY += (i / W) | 0; }
     }
 
@@ -172,6 +266,17 @@ async function prepararArmacao(url, sol) {
     const largura = x1 - x0 + 1, altura = y1 - y0 + 1;
     const recorte = document.createElement('canvas'); recorte.width = largura; recorte.height = altura;
     recorte.getContext('2d').drawImage(cv, x0, y0, largura, altura, 0, 0, largura, altura);
+    // Máscara das lentes (para o reflexo no 3D), no mesmo recorte.
+    let lentes = null;
+    if (areaBuraco > n * 0.01) {
+      lentes = document.createElement('canvas'); lentes.width = largura; lentes.height = altura;
+      const lx = lentes.getContext('2d'), ld = lx.createImageData(largura, altura);
+      for (let y = 0; y < altura; y++) for (let x = 0; x < largura; x++) {
+        const i = (y + y0) * W + (x + x0), o = (y * largura + x) * 4;
+        ld.data[o] = ld.data[o + 1] = ld.data[o + 2] = 255; ld.data[o + 3] = buraco[i] ? 255 : 0;
+      }
+      lx.putImageData(ld, 0, 0);
+    }
 
     // Largura das lentes (medida "lente" do cadastro): maior extensão horizontal de cada abertura.
     let lenteFrac = null;
@@ -194,7 +299,7 @@ async function prepararArmacao(url, sol) {
     const rgb = sn ? [sr / sn, sg / sn, sb / sn].map((v) => Math.round(v * 0.85)) : [40, 30, 25];
     const corHaste = (a) => 'rgba(' + rgb.join(',') + ',' + a.toFixed(3) + ')';
     const hasteY = topoN ? Math.min(0.6, Math.max(0.12, topoSoma / topoN / altura - 0.05)) : 0.3;
-    return { imagem: recorte, olhoY, proporcao: altura / largura, corHaste, hasteY, lenteFrac };
+    return { imagem: recorte, lentes, olhoY, proporcao: altura / largura, corHaste, hasteY, lenteFrac };
   })();
   cacheArmacao.set(chave, pronto);
   pronto.catch(() => cacheArmacao.delete(chave));
@@ -240,76 +345,6 @@ class Escala {
     this.cantosMm += (mm - this.cantosMm) / this.amostras;   // média móvel que firma com o tempo
   }
   mmPorPx(m) { return this.cantosMm / Math.max(1, m.cantos); }
-}
-
-// ---------------------------------------------------------------- desenho
-// A frente da armação é um plano que gira com o rosto: faixas verticais em perspectiva
-// (o lado que se afasta encolhe), altura corrigida pela inclinação, e a haste do lado que
-// fica de frente para a câmera indo até a orelha. Tudo num canvas à parte; sombra no fim.
-const tela2 = document.createElement('canvas');
-function desenharArmacao(ctx, arm, pose) {
-  const Wd = pose.largura;
-  const virada = Math.max(-0.75, Math.min(0.75, pose.virada));
-  const Hd = Wd * arm.proporcao * Math.max(0.72, Math.cos(pose.aceno));
-  const f = 2.4 * Wd, s = Math.sin(virada), c = Math.cos(virada);
-  const pad = Math.ceil(Wd * 0.15);
-  const cw = Math.ceil(Wd * 1.4 + pad * 2), ch = Math.ceil(Hd * 1.6 + pad * 2);
-  if (tela2.width !== cw || tela2.height !== ch) { tela2.width = cw; tela2.height = ch; }
-  const t = tela2.getContext('2d');
-  t.clearRect(0, 0, cw, ch);
-  const N = 32, img = arm.imagem, sw = img.width / N;
-  // A pupila fica ~4 mm acima do centro da lente (a armação apoia no nariz).
-  const ox = cw / 2, oy = pad + Hd * arm.olhoY * 1.3, baixo = Wd * (4 / 135);
-  // A frente fica ~12 mm à frente dos olhos: ao virar, ela desliza um pouco para o lado do giro.
-  const desloc = -s * Wd * (12 / 135);
-  const proj = (u) => { const xl = (u - 0.5) * Wd, k = f / (f + xl * s); return { x: desloc + xl * c * k, k }; };
-  for (let i = 0; i < N; i++) {
-    const a = proj(i / N), b = proj((i + 1) / N), km = (a.k + b.k) / 2;
-    const h = Hd * km;
-    t.drawImage(img, i * sw, 0, sw + 0.6, img.height, ox + a.x, oy + baixo - h * arm.olhoY, b.x - a.x + 0.6, h);
-  }
-
-  // Haste visível (rosto virado > ~10°): da dobradiça até a orelha do lado próximo.
-  let haste = null;
-  if (Math.abs(virada) > 0.17 && pose.orelha) {
-    const ladoEsq = virada > 0;                     // lado direito longe → esquerdo perto
-    const p = proj(ladoEsq ? 0.004 : 0.996);
-    const hl = Hd * p.k;
-    const local = { x: p.x, y: baixo - hl * arm.olhoY + hl * arm.hasteY };
-    const cg = Math.cos(pose.giro), sg = Math.sin(pose.giro);
-    const ini = { x: pose.x + local.x * cg - local.y * sg, y: pose.y + local.x * sg + local.y * cg };
-    // Ponta: na altura da orelha, um pouco acima do ponto de contorno do rosto.
-    const o = pose.orelha;
-    const fim = { x: o.x, y: o.y - Wd * 0.05 };
-    const comp = Math.hypot(fim.x - ini.x, fim.y - ini.y);
-    if (comp > Wd * 0.06) haste = { ini, fim, opac: Math.min(1, (Math.abs(virada) - 0.17) / 0.15) };
-  }
-
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.3)';
-  ctx.shadowBlur = Wd * 0.03;
-  ctx.shadowOffsetY = Wd * 0.018;
-  if (haste) {
-    const { ini, fim, opac } = haste;
-    const ang = Math.atan2(fim.y - ini.y, fim.x - ini.x), nx = -Math.sin(ang), ny = Math.cos(ang);
-    const e0 = Wd * 0.034, e1 = Wd * 0.02;
-    const g = ctx.createLinearGradient(ini.x, ini.y, fim.x, fim.y);
-    g.addColorStop(0, arm.corHaste(opac));
-    g.addColorStop(0.8, arm.corHaste(opac));
-    g.addColorStop(1, arm.corHaste(0));             // some atrás da orelha
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(ini.x + nx * e0 / 2, ini.y + ny * e0 / 2);
-    ctx.lineTo(fim.x + nx * e1 / 2, fim.y + ny * e1 / 2);
-    ctx.lineTo(fim.x - nx * e1 / 2, fim.y - ny * e1 / 2);
-    ctx.lineTo(ini.x - nx * e0 / 2, ini.y - ny * e0 / 2);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.translate(pose.x, pose.y);
-  ctx.rotate(pose.giro);
-  ctx.drawImage(tela2, -ox, -oy);
-  ctx.restore();
 }
 
 // ---------------------------------------------------------------- interface
@@ -379,9 +414,22 @@ export function abrir(opcoes) {
   const selo = raiz.querySelector('.provador-selo');
   const btnComprar = raiz.querySelector('.provador-comprar');
   let stream = null, rodando = false, querFoto = false, quadro = 0, foto = null, arm = null, ultimoT = -1, semRosto = 0;
-  const filtros = { x: new UmEuro(1.6, 0.03), y: new UmEuro(1.6, 0.03), w: new UmEuro(0.8, 0.004), giro: new UmEuro(1.4, 0.2), virada: new UmEuro(1.4, 0.3), aceno: new UmEuro(1.2, 0.3), ox: new UmEuro(1.6, 0.03), oy: new UmEuro(1.6, 0.03) };
+  // Pose: matriz 4×4 do rosto suavizada elemento a elemento (rotação e translação em cm).
+  const filtros = Array.from({ length: 16 }, (_, i) => (i >= 12 ? new UmEuro(1.2, 0.05) : new UmEuro(1.2, 0.6)));
   const escala = new Escala();
-  let pose = null;
+  let pose = null, cena = null, montadoPara = null, ultimaLuz = 0;
+  const carregarCena = () => (cena ? Promise.resolve(cena) : import('/provador-3d.js').then((m) => { if (!cena) { cena = m.criarCena(); cena.CANTOS = m.CANTOS_CANON_MM; } return cena; }));
+  const amostra = document.createElement('canvas'); amostra.width = 16; amostra.height = 12;
+  const amostraCtx = amostra.getContext('2d', { willReadFrequently: true });
+  // Luz do ambiente: cor e brilho médios do centro da imagem (onde está o rosto).
+  function medirLuz(fonte, fw, fh) {
+    amostraCtx.drawImage(fonte, fw * 0.3, fh * 0.2, fw * 0.4, fh * 0.6, 0, 0, 16, 12);
+    const d = amostraCtx.getImageData(0, 0, 16, 12).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4; r /= n; g /= n; b /= n;
+    cena.luz({ r, g, b, lum: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 });
+  }
 
   const mostrarStatus = (txt, carregando) => {
     status.hidden = !txt;
@@ -410,26 +458,27 @@ export function abrir(opcoes) {
     const esc2 = Math.max(cw / fonteW, chh / fonteH);
     return { cw, ch: chh, esc: esc2, dx: (cw - fonteW * esc2) / 2, dy: (chh - fonteH * esc2) / 2 };
   }
-  function pontosNaTela(lm, fonteW, fonteH, aj, espelhar) {
-    return lm.map((p) => {
-      const x = p.x * fonteW * aj.esc + aj.dx;
-      return { x: espelhar ? aj.cw - x : x, y: p.y * fonteH * aj.esc + aj.dy, z: p.z * fonteW * aj.esc };
-    });
-  }
-  function poseDe(pts, t, suavizar) {
-    const m = medirRosto(pts);
-    if (!frontalMm || !arm) return null;
+  // Pose do rosto: matriz da MediaPipe + escala de tamanho real (rosto canônico ÷ rosto da pessoa).
+  function poseDe(res, fw, fh, t, suavizar) {
+    const lm = res && res.faceLandmarks && res.faceLandmarks[0];
+    const mt = res && res.facialTransformationMatrixes && res.facialTransformationMatrixes[0];
+    if (!lm || lm.length < 478 || !mt || !cena) return null;
+    const m = medirRosto(lm.map((p) => ({ x: p.x * fw, y: p.y * fh, z: p.z * fw })));
     // Foto: uma medida só. Vídeo: calibra a cada quadro de frente e acumula.
     const esc = suavizar ? escala : new Escala();
     esc.observar(m);
-    const largura = larguraMm(arm) / esc.mmPorPx(m);
-    const f = (k, v) => (suavizar ? filtros[k].filtrar(v, t) : v);
-    const virada = f('virada', m.virada);
-    const orelha = virada > 0 ? m.orelhaEsq : m.orelhaDir;
-    return {
-      x: f('x', m.centroX), y: f('y', m.centroY), largura: f('w', largura), giro: f('giro', m.giro), virada, aceno: f('aceno', m.aceno),
-      orelha: { x: f('ox', orelha.x), y: f('oy', orelha.y) },
-    };
+    const matriz = suavizar ? Array.from(mt.data, (v, i) => filtros[i].filtrar(v, t)) : Array.from(mt.data);
+    return { matriz, escala: cena.CANTOS / esc.cantosMm };
+  }
+  function desenharOculos(fw, fh, aj, espelhar) {
+    if (!pose || !arm || !cena || !frontalMm) return;
+    if (montadoPara !== arm) { cena.montar(arm, larguraMm(arm), med.haste); montadoPara = arm; }
+    const k = Math.min(1.5, aj.esc);
+    const c3 = cena.desenhar(pose.matriz, pose.escala, Math.round(fw * k), Math.round(fh * k));
+    // Leve desfoque: a câmera nunca é tão nítida quanto um render.
+    ctx.filter = 'blur(' + (0.35 * aj.esc).toFixed(2) + 'px)';
+    desenharFonte(c3, fw, fh, aj, espelhar);
+    ctx.filter = 'none';
   }
   function desenharFonte(fonte, fw, fh, aj, espelhar) {
     ctx.save();
@@ -450,14 +499,13 @@ export function abrir(opcoes) {
       ultimoT = video.currentTime;
       let res = null;
       try { res = detector.detectForVideo(video, t); } catch (e) { res = null; }
-      const lm = res && res.faceLandmarks && res.faceLandmarks[0];
-      if (lm && lm.length > 477) {
-        semRosto = 0;
-        pose = poseDe(pontosNaTela(lm, vw, vh, aj, true), t, true);
-      } else if (++semRosto > 8) { pose = null; Object.values(filtros).forEach((x) => x.zerar()); }
+      const nova = poseDe(res, vw, vh, t, true);
+      if (nova) { semRosto = 0; pose = nova; }
+      else if (++semRosto > 8) { pose = null; filtros.forEach((x) => x.zerar()); }
+      if (cena && t - ultimaLuz > 500) { ultimaLuz = t; medirLuz(video, vw, vh); }
     }
     guia.hidden = !!pose;
-    if (pose && arm) desenharArmacao(ctx, arm, pose);
+    desenharOculos(vw, vh, aj, true);
   }
 
   async function iniciarCamera() {
@@ -466,6 +514,7 @@ export function abrir(opcoes) {
       const [s] = await Promise.all([
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }),
         carregarDetector(),
+        carregarCena(),
         prepararArmacao(atual.imagem, atual.tipo === 'sol').then((a) => { arm = a; }),
       ]);
       // Fechou ou escolheu "usar uma foto" enquanto a câmera abria: desliga na hora.
@@ -494,9 +543,10 @@ export function abrir(opcoes) {
     if (!foto) return;
     const aj = ajustar(foto.w, foto.h);
     desenharFonte(foto.img, foto.w, foto.h, aj, false);
-    const p = foto.lm ? poseDe(pontosNaTela(foto.lm, foto.w, foto.h, aj, false), 0, false) : null;
+    pose = poseDe(foto.res, foto.w, foto.h, 0, false);
     guia.hidden = true;
-    if (p && arm) desenharArmacao(ctx, arm, p);
+    medirLuz(foto.img, foto.w, foto.h);
+    desenharOculos(foto.w, foto.h, aj, false);
   }
   async function usarFoto(arquivo) {
     if (!arquivo) return;
@@ -506,12 +556,12 @@ export function abrir(opcoes) {
     try {
       const url = URL.createObjectURL(arquivo);
       const img = await carregarImagem(url);
-      await carregarDetector();
+      await Promise.all([carregarDetector(), carregarCena()]);
       if (!arm) arm = await prepararArmacao(atual.imagem, atual.tipo === 'sol');
       await modo('IMAGE');
       const res = detector.detect(img);
       URL.revokeObjectURL(url);
-      foto = { img, w: img.naturalWidth, h: img.naturalHeight, lm: res.faceLandmarks && res.faceLandmarks[0] };
+      foto = { img, w: img.naturalWidth, h: img.naturalHeight, res, lm: res.faceLandmarks && res.faceLandmarks[0] };
       raiz.classList.remove('sem-camera');
       mostrarStatus(foto.lm ? '' : 'Não achamos um rosto nessa foto. Tente uma de frente, com o rosto inteiro.');
       desenharFoto();
@@ -527,6 +577,7 @@ export function abrir(opcoes) {
   }
   function fechar() {
     pararCamera();
+    if (cena) { cena.descartar(); cena = null; }
     raiz.remove();
     document.documentElement.classList.remove('provador-aberto');
     document.removeEventListener('keydown', teclado);

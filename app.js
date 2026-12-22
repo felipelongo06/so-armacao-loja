@@ -1201,6 +1201,25 @@
     sincronizarBusca();
   }
 
+  // Provador ao vivo (protótipo): só aparece com ?provador=1 (fica ligado na aba) até ser liberado.
+  function provadorLiberado() {
+    try { if (/[?&]provador=1\b/.test(location.search)) sessionStorage.setItem('sa_provador', '1'); return sessionStorage.getItem('sa_provador') === '1'; } catch (e) { return false; }
+  }
+  function abrirProvador(botao) {
+    var achado = produtoPorRota(botao.dataset.codigo);
+    var p = achado && achado.produto;
+    if (!p) return;
+    botao.disabled = true;
+    import('/provador.js').then(function (mod) {
+      botao.disabled = false;
+      mod.abrir({
+        produto: { nome: p.nome, medidas: p.medidas, variacoes: (p.variacoes || []).map(function (x) { return { sku: x.sku, cor: x.cor, imagem: x.imagem ? foto(x.imagem) : '', preco: x.preco, estoque: x.estoque, tipo: x.tipo }; }) },
+        sku: botao.dataset.sku, fmt: fmt, track: track, devolverFoco: botao,
+        onComprar: function (sku) { var a = estado.porSku[String(sku).toUpperCase()]; if (a) adicionarAoCarrinho(a.produto, a.variacao, false); }
+      });
+    }).catch(function () { botao.disabled = false; toast('Não deu para abrir o provador agora. Tente de novo.', 4000); });
+  }
+
   function viewProduto(m) {
     var achado = produtoPorRota(decodeURIComponent(m[1]));
     // Não achou: pode ser catálogo ou site desatualizado na aba (aberta antes de uma
@@ -1264,6 +1283,7 @@
             }).join('') + '</div></div>' : (v.cor ? '<div class="cores"><span class="rotulo">Cor: ' + h(v.cor) + '</span></div>' : '')) +
           (esgotado ? '<p class="estoque-aviso zero">Essa cor está esgotada no momento.</p>' : (v.estoque <= 5 ? '<p class="estoque-aviso">' + rotuloEstoque(v.estoque) + ' em estoque.</p>' : '')) +
           seloLentes(v.tipo === 'sol') +
+          (provadorLiberado() ? '<button type="button" class="btn-provar" data-action="provar" data-codigo="' + h(p.codigo) + '" data-sku="' + h(v.sku) + '"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="6.5" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 12.5c1.2-.8 2.8-.8 4 0M3 12l1-4M21 12l-1-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><strong>Provar ao vivo</strong><small>Veja no seu rosto, em tamanho real</small></span></button>' : '') +
           (esgotado ? '' : freteProdutoHtml()) +
           '<div class="acoes">' +
             '<button class="btn btn-laranja btn-bloco" data-action="comprar" data-sku="' + h(v.sku) + '"' + (esgotado ? ' disabled' : '') + '>Comprar agora</button>' +
@@ -3308,6 +3328,7 @@
       if (a) adicionarAoCarrinho(a.produto, a.variacao, acao === 'adicionar');
     }
     else if (acao === 'trocar-pix') { trocarParaPix(); }
+    else if (acao === 'provar') { abrirProvador(el); }
     else if (acao === 'leve2-add') { adicionarLeve2(el.dataset.sku, el.dataset.rotulo); }
     else if (acao === 'kit-escolher' || acao === 'kit-trocar' || acao === 'kit-add') { kitAcao(acao, el); }
     else if (acao === 'leve2pop-fechar') { fecharLeve2Popup(); }

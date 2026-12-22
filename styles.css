@@ -1069,3 +1069,50 @@ body[data-tela="pagamento"] .wa-botao, body[data-tela="pagamento"] .wa-painel { 
 .cartao-voltou span { display: block; font-size: 14px; color: var(--texto-suave); }
 .cartao-voltou .btn { flex: 0 0 auto; }
 .pag-opcao .dica-app { display: block; margin-top: 8px; font-size: 13px; color: var(--laranja-escuro, #b45309); }
+
+/* ---------- Provador ao vivo ---------- */
+.btn-provar { display: flex; align-items: center; gap: 12px; width: 100%; margin: 14px 0 4px; padding: 12px 14px; border-radius: var(--raio); border: 1.5px solid var(--verde-escuro); background: var(--branco); color: var(--verde-escuro); text-align: left; cursor: pointer; font: inherit; transition: background .15s, transform .15s; }
+.btn-provar:hover { background: var(--creme); }
+.btn-provar:active { transform: scale(.99); }
+.btn-provar:disabled { opacity: .6; cursor: progress; }
+.btn-provar span { display: flex; flex-direction: column; line-height: 1.25; }
+.btn-provar strong { font-size: 15px; }
+.btn-provar small { font-size: 13px; color: var(--texto-suave); }
+
+html.provador-aberto, html.provador-aberto body { overflow: hidden; }
+.provador { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #0d1410; color: #fff; animation: provador-entra .2s ease-out; }
+@keyframes provador-entra { from { opacity: 0; } to { opacity: 1; } }
+.provador-palco { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.provador-palco video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.provador-palco canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.provador-topo { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 16px 28px; background: linear-gradient(rgba(0,0,0,.55), transparent); }
+.provador-topo strong { display: block; font-size: 16px; }
+.provador-cor { display: block; font-size: 13px; opacity: .85; }
+.provador-fechar { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(6px); }
+.provador-fechar:hover { background: rgba(255,255,255,.28); }
+.provador-selo { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.5); font-size: 13px; font-weight: 600; white-space: nowrap; backdrop-filter: blur(6px); }
+.provador-guia { position: absolute; left: 50%; top: 46%; width: min(58vw, 300px); aspect-ratio: 3 / 4; transform: translate(-50%, -50%); border: 2px dashed rgba(255,255,255,.55); border-radius: 50%; pointer-events: none; }
+.provador-guia::after { content: 'Encaixe o rosto aqui'; position: absolute; left: 50%; bottom: -34px; transform: translateX(-50%); font-size: 14px; white-space: nowrap; opacity: .9; }
+.provador-status { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 10px; max-width: min(88vw, 380px); padding: 14px 18px; border-radius: 14px; background: rgba(0,0,0,.65); font-size: 15px; line-height: 1.35; text-align: left; backdrop-filter: blur(8px); }
+.provador-status[hidden], .provador-guia[hidden] { display: none; }
+.provador.sem-camera .provador-guia { display: none; }
+.provador-painel { flex: 0 0 auto; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); background: #0d1410; display: grid; gap: 12px; }
+.provador-cores { display: flex; gap: 8px; overflow-x: auto; padding: 2px; scrollbar-width: none; }
+.provador-cores::-webkit-scrollbar { display: none; }
+.provador-cores button { flex: 0 0 auto; width: 64px; height: 64px; padding: 4px; border-radius: 12px; border: 2px solid transparent; background: #fff; cursor: pointer; }
+.provador-cores button[aria-checked="true"] { border-color: var(--laranja); box-shadow: 0 0 0 2px rgba(255,255,255,.2); }
+.provador-cores button.esgotada { opacity: .45; }
+.provador-cores img { width: 100%; height: 100%; object-fit: contain; }
+.provador-acoes { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.provador-acoes .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
+.provador-acoes .btn-contorno { border-color: rgba(255,255,255,.6); color: #fff; }
+.provador-acoes .btn-contorno:hover { background: rgba(255,255,255,.12); color: #fff; }
+.provador-rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; opacity: .75; }
+.provador-upload { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.4); cursor: pointer; font-size: 13px; opacity: 1; }
+.provador.sem-camera .provador-upload { background: var(--laranja); border-color: var(--laranja); color: #fff; font-weight: 600; }
+@media (min-width: 900px) {
+  .provador { padding: 24px; background: rgba(8,12,10,.92); }
+  .provador-palco { max-width: 760px; width: 100%; margin: 0 auto; border-radius: 18px 18px 0 0; }
+  .provador-painel { max-width: 760px; width: 100%; margin: 0 auto; border-radius: 0 0 18px 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .provador { animation: none; } }

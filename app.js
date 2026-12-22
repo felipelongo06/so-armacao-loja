@@ -1213,7 +1213,7 @@
     import('/provador.js').then(function (mod) {
       botao.disabled = false;
       mod.abrir({
-        produto: { nome: p.nome, medidas: p.medidas, variacoes: (p.variacoes || []).map(function (x) { return { sku: x.sku, cor: x.cor, imagem: x.imagem ? foto(x.imagem) : '', preco: x.preco, estoque: x.estoque, tipo: x.tipo }; }) },
+        produto: { nome: p.nome, medidas: p.medidas, material: p.material, variacoes: (p.variacoes || []).map(function (x) { return { sku: x.sku, cor: x.cor, imagem: x.imagem ? foto(x.imagem) : '', preco: x.preco, estoque: x.estoque, tipo: x.tipo }; }) },
         sku: botao.dataset.sku, fmt: fmt, track: track, devolverFoco: botao,
         onComprar: function (sku) { var a = estado.porSku[String(sku).toUpperCase()]; if (a) adicionarAoCarrinho(a.produto, a.variacao, false); }
       });

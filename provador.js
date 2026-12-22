@@ -169,8 +169,8 @@ function limparLentes(buraco, fora, W, H) {
   return out;
 }
 
-async function prepararArmacao(url, sol) {
-  const chave = url + '|' + (sol ? 's' : 'g');
+async function prepararArmacao(url, sol, metal) {
+  const chave = url + '|' + (sol ? 's' : 'g') + (metal ? 'm' : '');
   if (cacheArmacao.has(chave)) return cacheArmacao.get(chave);
   const pronto = (async () => {
     const img = await carregarImagem(url);
@@ -201,7 +201,7 @@ async function prepararArmacao(url, sol) {
 
     // 1b) Sombra cinza do estúdio encostada no fundo (embaixo da armação): também é fundo.
     {
-      const cinza = (i) => { const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], mn = Math.min(r, g, b); return mn >= 180 && Math.max(r, g, b) - mn <= 16; };
+      const cinza = (i) => { const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], mn = Math.min(r, g, b); return mn >= (metal ? 214 : 180) && Math.max(r, g, b) - mn <= 16; };
       ini = 0; fimF = 0;
       for (let i = 0; i < n; i++) if (fora[i]) fila[fimF++] = i;
       while (ini < fimF) {
@@ -230,7 +230,37 @@ async function prepararArmacao(url, sol) {
         cc.beginPath(); h.forEach(([x, y], i) => (i ? cc.lineTo(x, y) : cc.moveTo(x, y))); cc.closePath(); cc.fill();
       }
       const d = cc.getImageData(0, 0, W, H).data;
-      for (let i = 0; i < n; i++) if (d[i * 4 + 3] > 127) { fora[i] = 0; lenteSol[i] = 1; }
+      const casca = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (d[i * 4 + 3] > 127) { fora[i] = 0; casca[i] = 1; }
+      // A lente é a região de cor contínua (degradê suave) a partir do centro de cada metade;
+      // a armação e as hastes vistas através dela têm borda forte e ficam de fora.
+      const visto = new Uint8Array(n);
+      for (const [a, b] of [[0, W >> 1], [W >> 1, W]]) {
+        let sx = 0, sy = 0, sq = 0;
+        for (let y = 0; y < H; y++) for (let x = a; x < b; x++) if (casca[y * W + x]) { sx += x; sy += y; sq++; }
+        if (!sq) continue;
+        let semente = -1;
+        const cx0 = Math.round(sx / sq), cy0 = Math.round(sy / sq);
+        for (let r = 0; r < 40 && semente < 0; r++) for (let dy = -r; dy <= r && semente < 0; dy++) for (let dx = -r; dx <= r; dx++) {
+          const x = cx0 + dx, y = cy0 + dy, i = y * W + x;
+          if (x < a || x >= b || y < 0 || y >= H || !casca[i]) continue;
+          const mn = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+          if (mn > 40) { semente = i; break; }
+        }
+        if (semente < 0) continue;
+        ini = 0; fimF = 0; fila[fimF++] = semente; visto[semente] = 1;
+        while (ini < fimF) {
+          const i = fila[ini++], x = i % W, y = (i / W) | 0;
+          for (const j of [x > a ? i - 1 : -1, x < b - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
+            if (j < 0 || visto[j] || !casca[j]) continue;
+            if (Math.max(Math.abs(px[j * 4] - px[i * 4]), Math.abs(px[j * 4 + 1] - px[i * 4 + 1]), Math.abs(px[j * 4 + 2] - px[i * 4 + 2])) > 12) continue;
+            visto[j] = 1; fila[fimF++] = j;
+          }
+        }
+      }
+      const rs = Math.max(4, Math.round(W * 0.02));
+      const fechada = janela(janela(visto, W, H, rs, true), W, H, rs, false);
+      for (let i = 0; i < n; i++) if (fechada[i] && casca[i]) lenteSol[i] = 1;
       // Hastes pretas vistas através da lente: troca pela cor da lente naquela altura (o degradê
       // é vertical). A mediana de cada linha vem dos pixels de lente (cinza, nem preto nem branco).
       const margem = Math.round(W * 0.05);
@@ -238,18 +268,16 @@ async function prepararArmacao(url, sol) {
         for (let y = 0; y < H; y++) {
           const amostras = [];
           for (let x = a; x < b; x++) {
-            const i = y * W + x; if (!lenteSol[i]) continue;
-            const r = px[i * 4], g = px[i * 4 + 1], bb = px[i * 4 + 2], mn = Math.min(r, g, bb), mx = Math.max(r, g, bb);
-            if (mx - mn <= 30) amostras.push(i);
+            const i = y * W + x; if (visto[i] && lenteSol[i]) amostras.push(i);
           }
           if (amostras.length < 8) continue;
-          amostras.sort((i, j) => px[i * 4] - px[j * 4]);
+          amostras.sort((i, j) => Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) - Math.min(px[j * 4], px[j * 4 + 1], px[j * 4 + 2]));
           // Mediana da linha = cor da lente nessa altura (as hastes ocupam a minoria dos pixels).
-          const ref = amostras[amostras.length >> 1], refMn = Math.min(px[ref * 4], px[ref * 4 + 1], px[ref * 4 + 2]);
+          const ref = amostras[amostras.length >> 1];
+          // Só o que a lente "pulou" (haste atrás dela) recebe a cor da lente.
           for (let x = a; x < b; x++) {
-            const i = y * W + x; if (!lenteSol[i]) continue;
-            const r = px[i * 4], g = px[i * 4 + 1], bb = px[i * 4 + 2], mn = Math.min(r, g, bb), mx = Math.max(r, g, bb);
-            if (mn < refMn - 40 && mx - mn <= 40) for (let c = 0; c < 3; c++) px[i * 4 + c] = px[ref * 4 + c];
+            const i = y * W + x;
+            if (lenteSol[i] && !visto[i]) for (let c = 0; c < 3; c++) px[i * 4 + c] = px[ref * 4 + c];
           }
         }
       }
@@ -265,7 +293,7 @@ async function prepararArmacao(url, sol) {
       buraco = janela(janela(buraco, W, H, r, true), W, H, r, false);
       for (let i = 0; i < n; i++) if (buraco[i] && fora[i]) buraco[i] = 0;
       // A borda biselada da lente aparece como um anel cinza-claro: cresce a abertura por ele.
-      for (let passo = 0; passo < 8; passo++) {
+      for (let passo = 0; passo < (metal ? 0 : 8); passo++) {
         const novo = buraco.slice();
         for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
           const i = y * W + x;
@@ -290,9 +318,8 @@ async function prepararArmacao(url, sol) {
       if (fora[i] || buraco[i]) { alfa[i] = 0; continue; }
       const mn = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
       // Lente de sol: deixa passar um pouco de luz (vê-se o olho, escurecido); o resto é sólido.
-      const sat = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) - mn;
-      const ganho = lenteSol[i] && sat <= 30 ? 1.15 : 3.2;
-      alfa[i] = Math.min(lenteSol[i] && sat <= 30 ? 0.8 : 1, ((255 - mn) / 255) * ganho);
+      const ganho = lenteSol[i] ? 1.15 : 3.2;
+      alfa[i] = Math.min(lenteSol[i] ? 0.8 : 1, ((255 - mn) / 255) * ganho);
     }
     // Ilhas soltas (texto "100% nylon" na lente, poeira): some tudo que não encosta na armação.
     {
@@ -442,6 +469,7 @@ export function abrir(opcoes) {
   if (!variacoes.length) return;
   let atual = variacoes.find((v) => v.sku === opcoes.sku) || variacoes[0];
   const med = produto.medidas || {};
+  const metal = /metal/i.test(produto.material || '');
   const caixa = med.lente && med.ponte ? 2 * med.lente + med.ponte : null;
   // Frente inteira em mm. O "frontal" do cadastro quase sempre é 2 × lente + ponte (sem as
   // pontas da armação); então medimos a lente na foto e escalamos a frente toda a partir dela.
@@ -520,7 +548,7 @@ export function abrir(opcoes) {
     const v = variacoes.find((x) => x.sku === sku);
     if (!v) return;
     atual = v; atualizarRotulos();
-    try { arm = await prepararArmacao(v.imagem, v.tipo === 'sol'); } catch (e) { mostrarStatus('Não consegui carregar a foto dessa cor.'); }
+    try { arm = await prepararArmacao(v.imagem, v.tipo === 'sol', metal); } catch (e) { mostrarStatus('Não consegui carregar a foto dessa cor.'); }
     if (foto) desenharFoto();
   };
 
@@ -589,7 +617,7 @@ export function abrir(opcoes) {
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }),
         carregarDetector(),
         carregarCena(),
-        prepararArmacao(atual.imagem, atual.tipo === 'sol').then((a) => { arm = a; }),
+        prepararArmacao(atual.imagem, atual.tipo === 'sol', metal).then((a) => { arm = a; }),
       ]);
       // Fechou ou escolheu "usar uma foto" enquanto a câmera abria: desliga na hora.
       if (!raiz.isConnected || querFoto) { s.getTracks().forEach((tr) => tr.stop()); return; }
@@ -631,7 +659,7 @@ export function abrir(opcoes) {
       const url = URL.createObjectURL(arquivo);
       const img = await carregarImagem(url);
       await Promise.all([carregarDetector(), carregarCena()]);
-      if (!arm) arm = await prepararArmacao(atual.imagem, atual.tipo === 'sol');
+      if (!arm) arm = await prepararArmacao(atual.imagem, atual.tipo === 'sol', metal);
       await modo('IMAGE');
       const res = detector.detect(img);
       URL.revokeObjectURL(url);

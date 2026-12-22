@@ -232,35 +232,63 @@ async function prepararArmacao(url, sol, metal) {
       const d = cc.getImageData(0, 0, W, H).data;
       const casca = new Uint8Array(n);
       for (let i = 0; i < n; i++) if (d[i * 4 + 3] > 127) { fora[i] = 0; casca[i] = 1; }
-      // A lente é a região de cor contínua (degradê suave) a partir do centro de cada metade;
-      // a armação e as hastes vistas através dela têm borda forte e ficam de fora.
+      // Lente = faixa de cor contínua linha a linha. Em cada linha, a cor da lente é a mediana do
+      // miolo da metade (as hastes vistas através dela são minoria); subindo e descendo a partir
+      // do centro, a cor só pode mudar devagar (degradê) — quando salta, chegou no aro.
       const visto = new Uint8Array(n);
+      const TOL = 26;
+      const difCor = (i, c) => Math.max(Math.abs(px[i * 4] - c[0]), Math.abs(px[i * 4 + 1] - c[1]), Math.abs(px[i * 4 + 2] - c[2]));
       for (const [a, b] of [[0, W >> 1], [W >> 1, W]]) {
-        let sx = 0, sy = 0, sq = 0;
-        for (let y = 0; y < H; y++) for (let x = a; x < b; x++) if (casca[y * W + x]) { sx += x; sy += y; sq++; }
-        if (!sq) continue;
-        let semente = -1;
-        const cx0 = Math.round(sx / sq), cy0 = Math.round(sy / sq);
-        for (let r = 0; r < 40 && semente < 0; r++) for (let dy = -r; dy <= r && semente < 0; dy++) for (let dx = -r; dx <= r; dx++) {
-          const x = cx0 + dx, y = cy0 + dy, i = y * W + x;
-          if (x < a || x >= b || y < 0 || y >= H || !casca[i]) continue;
-          const mn = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
-          if (mn > 40) { semente = i; break; }
+        let e = b, f = a, t = H, u = -1;
+        for (let y = 0; y < H; y++) for (let x = a; x < b; x++) if (casca[y * W + x]) { if (x < e) e = x; if (x > f) f = x; if (y < t) t = y; if (y > u) u = y; }
+        if (u < 0) continue;
+        const m0 = Math.round(e + (f - e) * 0.3), m1 = Math.round(e + (f - e) * 0.7);
+        const corLinha = (y) => {
+          const r = [], g = [], bb = [];
+          for (let x = m0; x <= m1; x++) { const i = y * W + x; if (!casca[i]) continue; r.push(px[i * 4]); g.push(px[i * 4 + 1]); bb.push(px[i * 4 + 2]); }
+          if (r.length < 6) return null;
+          const med = (v) => v.sort((p, q) => p - q)[v.length >> 1];
+          return [med(r), med(g), med(bb)];
+        };
+        const cy = Math.round((t + u) / 2);
+        const cores = new Array(H).fill(null);
+        cores[cy] = corLinha(cy);
+        if (!cores[cy]) continue;
+        for (const passo of [-1, 1]) {
+          let ant = cores[cy];
+          for (let y = cy + passo; y >= t && y <= u; y += passo) {
+            const c = corLinha(y);
+            if (!c || Math.max(Math.abs(c[0] - ant[0]), Math.abs(c[1] - ant[1]), Math.abs(c[2] - ant[2])) > 10) break;
+            // a maioria do miolo precisa ser dessa cor (senão é o aro)
+            let ok = 0, tot = 0;
+            for (let x = m0; x <= m1; x++) { const i = y * W + x; if (!casca[i]) continue; tot++; if (difCor(i, c) <= TOL) ok++; }
+            if (ok < tot * 0.6) break;
+            cores[y] = c; ant = c;
+          }
         }
+        // componente ligada ao centro, só com pixels da cor da sua linha
+        ini = 0; fimF = 0;
+        const s0 = cy * W + Math.round((e + f) / 2);
+        let semente = -1;
+        for (let dx = 0; dx < (f - e) / 2 && semente < 0; dx++) for (const sx of [s0 + dx, s0 - dx]) if (casca[sx] && difCor(sx, cores[cy]) <= TOL) { semente = sx; break; }
         if (semente < 0) continue;
-        ini = 0; fimF = 0; fila[fimF++] = semente; visto[semente] = 1;
+        visto[semente] = 1; fila[fimF++] = semente;
         while (ini < fimF) {
           const i = fila[ini++], x = i % W, y = (i / W) | 0;
           for (const j of [x > a ? i - 1 : -1, x < b - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1]) {
             if (j < 0 || visto[j] || !casca[j]) continue;
-            if (Math.max(Math.abs(px[j * 4] - px[i * 4]), Math.abs(px[j * 4 + 1] - px[i * 4 + 1]), Math.abs(px[j * 4 + 2] - px[i * 4 + 2])) > 12) continue;
+            const cj = cores[(j / W) | 0];
+            if (!cj || difCor(j, cj) > TOL) continue;
             visto[j] = 1; fila[fimF++] = j;
           }
         }
+        // preenche cada linha de ponta a ponta (engole as hastes vistas através da lente)
+        for (let y = t; y <= u; y++) {
+          let p0 = -1, p1 = -1;
+          for (let x = a; x < b; x++) if (visto[y * W + x]) { if (p0 < 0) p0 = x; p1 = x; }
+          if (p0 >= 0) for (let x = p0; x <= p1; x++) lenteSol[y * W + x] = 1;
+        }
       }
-      const rs = Math.max(4, Math.round(W * 0.02));
-      const fechada = janela(janela(visto, W, H, rs, true), W, H, rs, false);
-      for (let i = 0; i < n; i++) if (fechada[i] && casca[i]) lenteSol[i] = 1;
       // Hastes pretas vistas através da lente: troca pela cor da lente naquela altura (o degradê
       // é vertical). A mediana de cada linha vem dos pixels de lente (cinza, nem preto nem branco).
       const margem = Math.round(W * 0.05);
@@ -492,7 +520,8 @@ export function abrir(opcoes) {
     if (med.frontal && (!caixa || Math.abs(med.frontal - caixa) > 2)) return med.frontal;
     if (!caixa) return null;
     const estimada = a && a.caixaFrac ? (caixa - 1.5) / a.caixaFrac : a && a.lenteFrac ? (med.lente - 0.75) / a.lenteFrac : caixa * 1.1;
-    return Math.min(caixa * 1.35, Math.max(caixa * 1.0, estimada));
+    // Trava física: a frente inteira fica entre 2 e 26 mm além da caixa das lentes.
+    return Math.min(caixa + 26, Math.max(caixa + 2, estimada));
   };
   const frontalMm = caixa || med.frontal || null;
 

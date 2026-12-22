@@ -379,12 +379,17 @@ async function prepararArmacao(url, sol, metal) {
       lx.putImageData(ld, 0, 0);
     }
 
-    // Largura das lentes (medida "lente" do cadastro): maior extensão horizontal de cada abertura.
-    let lenteFrac = null;
-    if (areaBuraco > n * 0.01) {
+    // Régua da foto: da borda de fora de uma lente à borda de fora da outra = 2 × lente + ponte
+    // (sistema boxing, o mesmo do cadastro). Vale para lente transparente e para lente de sol.
+    let lenteFrac = null, caixaFrac = null;
+    const mascaraLente = areaBuraco > n * 0.01 ? buraco : sol ? lenteSol : null;
+    if (mascaraLente) {
       const meio = (x0 + x1) / 2, ext = [[W, -1], [W, -1]];
-      for (let i = 0; i < n; i++) if (buraco[i]) { const x = i % W, e = ext[x < meio ? 0 : 1]; if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; }
-      if (ext[0][1] > 0 && ext[1][1] > 0) lenteFrac = ((ext[0][1] - ext[0][0]) + (ext[1][1] - ext[1][0]) + 2) / 2 / (x1 - x0 + 1);
+      for (let i = 0; i < n; i++) if (mascaraLente[i]) { const x = i % W, e = ext[x < meio ? 0 : 1]; if (x < e[0]) e[0] = x; if (x > e[1]) e[1] = x; }
+      if (ext[0][1] > 0 && ext[1][1] > 0) {
+        lenteFrac = ((ext[0][1] - ext[0][0]) + (ext[1][1] - ext[1][0]) + 2) / 2 / (x1 - x0 + 1);
+        caixaFrac = (ext[1][1] - ext[0][0] + 1) / (x1 - x0 + 1);
+      }
     }
     // Linha dos olhos: centro das lentes transparentes; nas de sol, ~46% da altura.
     const olhoY = areaBuraco > n * 0.01 ? Math.min(0.75, Math.max(0.25, (somaY / areaBuraco - y0) / altura)) : 0.46;
@@ -400,7 +405,7 @@ async function prepararArmacao(url, sol, metal) {
     const rgb = sn ? [sr / sn, sg / sn, sb / sn].map((v) => Math.round(v * 0.85)) : [40, 30, 25];
     const corHaste = (a) => 'rgba(' + rgb.join(',') + ',' + a.toFixed(3) + ')';
     const hasteY = topoN ? Math.min(0.6, Math.max(0.12, topoSoma / topoN / altura - 0.05)) : 0.3;
-    return { imagem: recorte, lentes, olhoY, proporcao: altura / largura, corHaste, hasteY, lenteFrac };
+    return { imagem: recorte, lentes, olhoY, proporcao: altura / largura, corHaste, hasteY, lenteFrac, caixaFrac };
   })();
   cacheArmacao.set(chave, pronto);
   pronto.catch(() => cacheArmacao.delete(chave));
@@ -429,7 +434,7 @@ function medirRosto(pts) {
   const pA = pts[L.irisDir], pB = pts[L.irisEsq];
   const oA = pts[L.orelhaA], oB = pts[L.orelhaB];
   return {
-    cantos, iris, giro, virada, aceno,
+    cantos, iris, giro, virada, aceno, dp: tam(sub(pts[L.irisDir], pts[L.irisEsq])),
     centroX: pts[L.ponte].x, centroY: (pA.y + pB.y) / 2,
     orelhaEsq: oA.x < oB.x ? oA : oB, orelhaDir: oA.x < oB.x ? oB : oA,
   };
@@ -437,15 +442,24 @@ function medirRosto(pts) {
 
 // Calibração: com o rosto de frente, a íris (11,7 mm) diz quantos mm tem entre os cantos dos
 // olhos dessa pessoa; dali em diante a escala vem dos cantos (estável em qualquer ângulo).
+// A régua do rosto é a DP (distância entre as pupilas): vem da câmera (íris de 11,7 mm) ou,
+// melhor, da receita do cliente. Os cantos dos olhos servem para manter a escala em qualquer
+// ângulo (a razão cantos/DP é da pessoa e não muda quando a cabeça gira).
+const DP_MEDIA_MM = 63;
 class Escala {
-  constructor() { this.cantosMm = CANTOS_MM_MEDIO; this.amostras = 0; }
+  constructor(dpFixa) { this.dpMm = dpFixa || DP_MEDIA_MM; this.fixa = !!dpFixa; this.amostras = 0; this.razao = CANTOS_MM_MEDIO / DP_MEDIA_MM; this.nr = 0; }
   observar(m) {
-    if (Math.abs(m.virada) > 0.26 || Math.abs(m.aceno) > 0.35 || m.iris < 4) return;
-    const mm = Math.min(104, Math.max(80, (m.cantos / m.iris) * IRIS_MM));
+    if (m.dp > 1 && Math.abs(m.virada) < 0.35) {
+      this.nr = Math.min(this.nr + 1, 90);
+      this.razao += (Math.min(1.75, Math.max(1.2, m.cantos / m.dp)) - this.razao) / this.nr;
+    }
+    if (this.fixa || Math.abs(m.virada) > 0.26 || Math.abs(m.aceno) > 0.35 || m.iris < 4) return;
+    const mm = Math.min(74, Math.max(52, (m.dp / m.iris) * IRIS_MM));
     this.amostras = Math.min(this.amostras + 1, 60);
-    this.cantosMm += (mm - this.cantosMm) / this.amostras;   // média móvel que firma com o tempo
+    this.dpMm += (mm - this.dpMm) / this.amostras;   // média móvel que firma com o tempo
   }
-  mmPorPx(m) { return this.cantosMm / Math.max(1, m.cantos); }
+  fixar(dp) { if (dp) { this.dpMm = dp; this.fixa = true; } else { this.fixa = false; this.amostras = 0; } }
+  get cantosMm() { return this.dpMm * this.razao; }
 }
 
 // ---------------------------------------------------------------- interface
@@ -471,13 +485,14 @@ export function abrir(opcoes) {
   const med = produto.medidas || {};
   const metal = /metal/i.test(produto.material || '');
   const caixa = med.lente && med.ponte ? 2 * med.lente + med.ponte : null;
-  // Frente inteira em mm. O "frontal" do cadastro quase sempre é 2 × lente + ponte (sem as
-  // pontas da armação); então medimos a lente na foto e escalamos a frente toda a partir dela.
+  // Frente inteira em mm. O "frontal" do cadastro é 2 × lente + ponte (sem as pontas da
+  // armação). Na foto, medimos a caixa das duas lentes e escalamos a frente toda a partir dela;
+  // a abertura visível fica ~0,75 mm por lado dentro do canal onde a lente encaixa.
   const larguraMm = (a) => {
     if (med.frontal && (!caixa || Math.abs(med.frontal - caixa) > 2)) return med.frontal;
     if (!caixa) return null;
-    const pelaLente = a && a.lenteFrac ? med.lente / a.lenteFrac : caixa * 1.1;
-    return Math.min(caixa * 1.28, Math.max(caixa * 1.02, pelaLente));
+    const estimada = a && a.caixaFrac ? (caixa - 1.5) / a.caixaFrac : a && a.lenteFrac ? (med.lente - 0.75) / a.lenteFrac : caixa * 1.1;
+    return Math.min(caixa * 1.35, Math.max(caixa * 1.0, estimada));
   };
   const frontalMm = caixa || med.frontal || null;
 
@@ -498,6 +513,8 @@ export function abrir(opcoes) {
     '<div class="provador-painel">' +
       (variacoes.length > 1 ? '<div class="provador-cores" role="radiogroup" aria-label="Cor">' + variacoes.map((v) =>
         '<button type="button" role="radio" data-sku="' + esc(v.sku) + '" title="' + esc(v.cor) + '"' + (v.estoque > 0 ? '' : ' class="esgotada"') + '><img src="' + esc(v.imagem) + '" alt="' + esc(v.cor) + '"></button>').join('') + '</div>' : '') +
+      '<div class="provador-dp"><label>Sua DP <input type="number" inputmode="decimal" min="50" max="80" step="0.5" aria-describedby="provador-dp-info"> mm</label>' +
+        '<span id="provador-dp-info">medindo pela câmera… tem receita? digite a DP dela</span></div>' +
       '<div class="provador-acoes">' +
         '<button type="button" class="btn btn-contorno provador-tirar">' + ICONE.foto + '<span>Tirar foto</span></button>' +
         '<button type="button" class="btn btn-laranja provador-comprar"></button>' +
@@ -518,7 +535,9 @@ export function abrir(opcoes) {
   let stream = null, rodando = false, querFoto = false, quadro = 0, foto = null, arm = null, ultimoT = -1, semRosto = 0;
   // Pose: matriz 4×4 do rosto suavizada elemento a elemento (rotação e translação em cm).
   const filtros = Array.from({ length: 16 }, (_, i) => (i >= 12 ? new UmEuro(1.2, 0.05) : new UmEuro(1.2, 0.6)));
-  const escala = new Escala();
+  let dpSalva = null;
+  try { dpSalva = parseFloat(localStorage.getItem('sa_dp')) || null; } catch (e) {}
+  const escala = new Escala(dpSalva);
   let pose = null, cena = null, montadoPara = null, ultimaLuz = 0;
   const carregarCena = () => (cena ? Promise.resolve(cena) : import('/provador-3d.js').then((m) => { if (!cena) { cena = m.criarCena(); cena.CANTOS = m.CANTOS_CANON_MM; } return cena; }));
   const amostra = document.createElement('canvas'); amostra.width = 16; amostra.height = 12;
@@ -542,13 +561,14 @@ export function abrir(opcoes) {
     btnComprar.textContent = atual.estoque > 0 ? 'Comprar · ' + fmt(atual.preco) : 'Cor esgotada';
     btnComprar.disabled = !(atual.estoque > 0);
     raiz.querySelectorAll('.provador-cores button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.sku === atual.sku)));
-    selo.textContent = caixa ? 'Tamanho real · lente ' + med.lente + ' · ponte ' + med.ponte : frontalMm ? 'Tamanho real · ' + frontalMm + ' mm de frente' : 'Tamanho aproximado';
+    const frenteMm = arm && caixa ? Math.round(larguraMm(arm)) : null;
+    selo.textContent = caixa ? 'Tamanho real · ' + (frenteMm ? 'frente ' + frenteMm + ' mm · ' : '') + 'lente ' + med.lente + ' · ponte ' + med.ponte : 'Tamanho aproximado';
   };
   const trocarCor = async (sku) => {
     const v = variacoes.find((x) => x.sku === sku);
     if (!v) return;
     atual = v; atualizarRotulos();
-    try { arm = await prepararArmacao(v.imagem, v.tipo === 'sol', metal); } catch (e) { mostrarStatus('Não consegui carregar a foto dessa cor.'); }
+    try { arm = await prepararArmacao(v.imagem, v.tipo === 'sol', metal); atualizarRotulos(); } catch (e) { mostrarStatus('Não consegui carregar a foto dessa cor.'); }
     if (foto) desenharFoto();
   };
 
@@ -567,7 +587,7 @@ export function abrir(opcoes) {
     if (!lm || lm.length < 478 || !mt || !cena) return null;
     const m = medirRosto(lm.map((p) => ({ x: p.x * fw, y: p.y * fh, z: p.z * fw })));
     // Foto: uma medida só. Vídeo: calibra a cada quadro de frente e acumula.
-    const esc = suavizar ? escala : new Escala();
+    const esc = suavizar ? escala : new Escala(escala.fixa ? escala.dpMm : null);
     esc.observar(m);
     const matriz = suavizar ? Array.from(mt.data, (v, i) => filtros[i].filtrar(v, t)) : Array.from(mt.data);
     return { matriz, escala: cena.CANTOS / esc.cantosMm };
@@ -617,7 +637,7 @@ export function abrir(opcoes) {
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }),
         carregarDetector(),
         carregarCena(),
-        prepararArmacao(atual.imagem, atual.tipo === 'sol', metal).then((a) => { arm = a; }),
+        prepararArmacao(atual.imagem, atual.tipo === 'sol', metal).then((a) => { arm = a; atualizarRotulos(); }),
       ]);
       // Fechou ou escolheu "usar uma foto" enquanto a câmera abria: desliga na hora.
       if (!raiz.isConnected || querFoto) { s.getTracks().forEach((tr) => tr.stop()); return; }
@@ -680,6 +700,7 @@ export function abrir(opcoes) {
   function fechar() {
     pararCamera();
     if (cena) { cena.descartar(); cena = null; }
+    clearInterval(relogioDp);
     raiz.remove();
     document.documentElement.classList.remove('provador-aberto');
     document.removeEventListener('keydown', teclado);
@@ -715,6 +736,21 @@ export function abrir(opcoes) {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
 
+  const campoDp = raiz.querySelector('.provador-dp input');
+  const infoDp = raiz.querySelector('#provador-dp-info');
+  const mostrarDp = () => {
+    if (escala.fixa) { infoDp.textContent = 'da sua receita: o tamanho fica exato'; if (document.activeElement !== campoDp) campoDp.value = escala.dpMm; }
+    else if (escala.amostras > 5) { infoDp.textContent = 'medida pela câmera (±2 mm) · tem receita? digite a DP dela'; if (document.activeElement !== campoDp) campoDp.value = Math.round(escala.dpMm); }
+  };
+  campoDp.addEventListener('change', () => {
+    const v = parseFloat(String(campoDp.value).replace(',', '.'));
+    if (v >= 50 && v <= 80) { escala.fixar(v); try { localStorage.setItem('sa_dp', String(v)); } catch (e) {} track('provador_dp_receita', { dp: v }); }
+    else { escala.fixar(null); campoDp.value = ''; try { localStorage.removeItem('sa_dp'); } catch (e) {} infoDp.textContent = 'medindo pela câmera…'; }
+    if (foto) desenharFoto();
+    mostrarDp();
+  });
+  const relogioDp = setInterval(mostrarDp, 600);
+  mostrarDp();
   raiz.querySelector('.provador-fechar').addEventListener('click', fechar);
   raiz.querySelector('.provador-tirar').addEventListener('click', tirarFoto);
   btnComprar.addEventListener('click', () => { track('provador_comprar', { sku: atual.sku }); fechar(); if (onComprar) onComprar(atual.sku); });

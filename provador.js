@@ -569,7 +569,13 @@ export function abrir(opcoes) {
   try { dpSalva = parseFloat(localStorage.getItem('sa_dp')) || null; } catch (e) {}
   const escala = new Escala(dpSalva);
   let pose = null, cena = null, montadoPara = null, ultimaLuz = 0;
-  const carregarCena = () => (cena ? Promise.resolve(cena) : import('/provador-3d.js').then((m) => { if (!cena) { cena = m.criarCena(); cena.CANTOS = m.CANTOS_CANON_MM; } return cena; }));
+  // Medição de uso (sem imagem nem medida do rosto): tempo com a aba na frente, cores/modelos
+  // provados e se o rosto chegou a ser encontrado.
+  const uso = { desde: performance.now(), ms: 0, provados: new Set([atual.sku]), rosto: false, fechado: false };
+  const contarTempo = () => { if (uso.desde != null) { uso.ms += performance.now() - uso.desde; uso.desde = null; } };
+  const aoVisibilidade = () => { if (document.hidden) contarTempo(); else if (uso.desde == null && !uso.fechado) uso.desde = performance.now(); };
+  document.addEventListener('visibilitychange', aoVisibilidade);
+  const carregarCena = () => (cena ? Promise.resolve(cena) : import('/provador-3d.js' + new URL(import.meta.url).search).then((m) => { if (!cena) { cena = m.criarCena(); cena.CANTOS = m.CANTOS_CANON_MM; } return cena; }));
   const amostra = document.createElement('canvas'); amostra.width = 16; amostra.height = 12;
   const amostraCtx = amostra.getContext('2d', { willReadFrequently: true });
   // Luz do ambiente: cor e brilho médios do centro da imagem (onde está o rosto).
@@ -652,7 +658,7 @@ export function abrir(opcoes) {
       let res = null;
       try { res = detector.detectForVideo(video, t); } catch (e) { res = null; }
       const nova = poseDe(res, vw, vh, t, true);
-      if (nova) { semRosto = 0; pose = nova; }
+      if (nova) { semRosto = 0; pose = nova; uso.rosto = true; }
       else if (++semRosto > 8) { pose = null; filtros.forEach((x) => x.zerar()); }
       if (cena && t - ultimaLuz > 500) { ultimaLuz = t; medirLuz(video, vw, vh); }
     }
@@ -717,6 +723,7 @@ export function abrir(opcoes) {
       raiz.classList.remove('sem-camera');
       mostrarStatus(foto.lm ? '' : 'Não achamos um rosto nessa foto. Tente uma de frente, com o rosto inteiro.');
       desenharFoto();
+      if (foto.lm) uso.rosto = true;
       track('provador_foto_enviada', { achou_rosto: !!foto.lm });
     } catch (e) { mostrarStatus('Não deu para ler essa foto. Tente outra.'); }
   }
@@ -727,7 +734,14 @@ export function abrir(opcoes) {
     if (stream) stream.getTracks().forEach((tr) => tr.stop());
     stream = null;
   }
-  function fechar() {
+  function fechar(saida) {
+    if (!uso.fechado) {
+      uso.fechado = true; contarTempo();
+      document.removeEventListener('visibilitychange', aoVisibilidade);
+      const segundos = Math.min(1800, Math.round(uso.ms / 1000));
+      track('provador_fechado', { sku: atual.sku, segundos, provados: uso.provados.size, rosto: uso.rosto, saida: typeof saida === 'string' ? saida : 'fechar' });
+      if (saida !== 'comprar' && uso.rosto && segundos >= 8) setTimeout(() => pesquisaUtil(track), 400);
+    }
     pararCamera();
     if (cena) { cena.descartar(); cena = null; }
     clearInterval(relogioDp);
@@ -738,7 +752,7 @@ export function abrir(opcoes) {
     if (aberto && aberto.raiz === raiz) aberto = null;
     if (opcoes.devolverFoco) try { opcoes.devolverFoco.focus(); } catch (e) {}
   }
-  function teclado(e) { if (e.key === 'Escape') fechar(); }
+  function teclado(e) { if (e.key === 'Escape') fechar('esc'); }
   function aoRedimensionar() { if (foto) desenharFoto(); }
 
   async function tirarFoto() {
@@ -781,10 +795,10 @@ export function abrir(opcoes) {
   });
   const relogioDp = setInterval(mostrarDp, 600);
   mostrarDp();
-  raiz.querySelector('.provador-fechar').addEventListener('click', fechar);
+  raiz.querySelector('.provador-fechar').addEventListener('click', () => fechar('fechar'));
   raiz.querySelector('.provador-tirar').addEventListener('click', tirarFoto);
-  btnComprar.addEventListener('click', () => { track('provador_comprar', { sku: atual.sku }); fechar(); if (onComprar) onComprar(atual.sku); });
-  raiz.querySelectorAll('.provador-cores button').forEach((b) => b.addEventListener('click', () => { trocarCor(b.dataset.sku); track('provador_trocou_cor', { sku: b.dataset.sku }); }));
+  btnComprar.addEventListener('click', () => { track('provador_comprar', { sku: atual.sku }); fechar('comprar'); if (onComprar) onComprar(atual.sku); });
+  raiz.querySelectorAll('.provador-cores button').forEach((b) => b.addEventListener('click', () => { trocarCor(b.dataset.sku); uso.provados.add(b.dataset.sku); track('provador_trocou_cor', { sku: b.dataset.sku }); }));
   raiz.querySelector('.provador-upload input').addEventListener('change', (e) => usarFoto(e.target.files && e.target.files[0]));
   document.addEventListener('keydown', teclado);
   window.addEventListener('resize', aoRedimensionar);
@@ -792,10 +806,42 @@ export function abrir(opcoes) {
   aberto = { raiz, fechar };
   atualizarRotulos();
   raiz.querySelector('.provador-fechar').focus();
-  track('provador_aberto', { sku: atual.sku, tamanho_real: !!frontalMm });
+  track('provador_aberto', { sku: atual.sku, tamanho_real: !!frontalMm, camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) });
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) iniciarCamera();
   else { mostrarStatus('Este navegador não abre a câmera. Use uma foto sua de frente.'); raiz.classList.add('sem-camera'); }
   return aberto;
 }
 
-export function fechar() { if (aberto) aberto.fechar(); }
+export function fechar() { if (aberto) aberto.fechar('fechar'); }
+
+// ---------------------------------------------------------------- pesquisa "foi útil?"
+// Uma vez por aparelho, depois de usar o provador de verdade (rosto encontrado, 8 s+).
+// Cartão discreto no canto; some sozinho em 25 s. Nada pessoal: só sim / não.
+const CHAVE_PESQUISA = 'sa_provador_pesquisa';
+function pesquisaUtil(track) {
+  try { if (localStorage.getItem(CHAVE_PESQUISA)) return; localStorage.setItem(CHAVE_PESQUISA, String(Date.now())); } catch (e) { return; }
+  if (document.querySelector('.provador-pesquisa')) return;
+  const el = document.createElement('div');
+  el.className = 'provador-pesquisa';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-labelledby', 'provador-pesquisa-titulo');
+  el.innerHTML = '<button type="button" class="provador-pesquisa-fechar" aria-label="Fechar sem responder">×</button>' +
+    '<p id="provador-pesquisa-titulo">O provador virtual te ajudou a escolher?</p>' +
+    '<div class="provador-pesquisa-opcoes"><button type="button" data-r="sim">👍 Ajudou</button><button type="button" data-r="nao">👎 Não ajudou</button></div>';
+  let feito = false;
+  const sair = (resposta) => {
+    if (feito) return; feito = true;
+    clearTimeout(relogio);
+    if (resposta) {
+      track('provador_pesquisa', { resposta });
+      el.innerHTML = '<p>Obrigado! 💚</p>';
+      setTimeout(() => el.remove(), 1600);
+    } else { track('provador_pesquisa_fechada', {}); el.remove(); }
+  };
+  el.querySelector('.provador-pesquisa-fechar').addEventListener('click', () => sair(null));
+  el.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => sair(b.dataset.r)));
+  const relogio = setTimeout(() => sair(null), 25000);
+  document.body.appendChild(el);
+  track('provador_pesquisa_vista', {});
+  requestAnimationFrame(() => el.classList.add('aberto'));
+}

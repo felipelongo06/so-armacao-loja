@@ -1202,7 +1202,11 @@
   }
 
   // Provador ao vivo (protótipo): só aparece com ?provador=1 (fica ligado na aba) até ser liberado.
+  // Provador virtual: liberado para todos. Para desligar sem tirar o código, troque para false
+  // (aí só abre com ?provador=1, para teste).
+  var PROVADOR_PARA_TODOS = true;
   function provadorLiberado() {
+    if (PROVADOR_PARA_TODOS) return true;
     try { if (/[?&]provador=1\b/.test(location.search)) sessionStorage.setItem('sa_provador', '1'); return sessionStorage.getItem('sa_provador') === '1'; } catch (e) { return false; }
   }
   function abrirProvador(botao) {
@@ -1210,7 +1214,9 @@
     var p = achado && achado.produto;
     if (!p) return;
     botao.disabled = true;
-    import('/provador.js').then(function (mod) {
+    // Mesma versão do app.js (?v=<commit>): depois de publicar, ninguém fica com o provador velho em cache.
+    var versao = ((document.querySelector('script[src*="/app.js"]') || {}).src || '').split('?')[1] || '';
+    import('/provador.js' + (versao ? '?' + versao : '')).then(function (mod) {
       botao.disabled = false;
       mod.abrir({
         produto: { nome: p.nome, medidas: p.medidas, material: p.material, variacoes: (p.variacoes || []).map(function (x) { return { sku: x.sku, cor: x.cor, imagem: x.imagem ? foto(x.imagem) : '', preco: x.preco, estoque: x.estoque, tipo: x.tipo }; }) },

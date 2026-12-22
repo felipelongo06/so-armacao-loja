@@ -1121,3 +1121,14 @@ html.provador-aberto, html.provador-aberto body { overflow: hidden; }
 .provador .provador-dp input[type="number"] { width: 64px; margin: 0; min-height: 0; box-shadow: none; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); color: #fff; font: inherit; text-align: center; }
 .provador-dp input:focus { outline: 2px solid var(--laranja); outline-offset: 1px; }
 .provador-dp > span { opacity: .75; }
+/* Pesquisa "o provador ajudou?" — cartão discreto no canto, uma vez por aparelho */
+.provador-pesquisa { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 1200; max-width: 360px; margin-right: auto; background: #fff; color: var(--verde-escuro, #06301B); border: 1px solid rgba(0,0,0,.12); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 14px 40px 14px 16px; font-size: 15px; transform: translateY(12px); opacity: 0; transition: transform .2s ease, opacity .2s ease; }
+.provador-pesquisa.aberto { transform: none; opacity: 1; }
+.provador-pesquisa p { margin: 0 0 10px; font-weight: 700; }
+.provador-pesquisa-opcoes { display: flex; gap: 8px; }
+.provador-pesquisa-opcoes button { flex: 1; min-height: 44px; border-radius: 8px; border: 1px solid rgba(0,0,0,.18); background: #fff; font: inherit; font-weight: 600; cursor: pointer; color: inherit; }
+.provador-pesquisa-opcoes button:hover { background: #F4EFE2; }
+.provador-pesquisa-opcoes button:focus-visible, .provador-pesquisa-fechar:focus-visible { outline: 2px solid var(--laranja, #E5741A); outline-offset: 2px; }
+.provador-pesquisa-fechar { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: inherit; }
+@media (prefers-reduced-motion: reduce) { .provador-pesquisa { transition: none; } }
+@media (max-width: 600px) { .provador-pesquisa { bottom: 84px; } }

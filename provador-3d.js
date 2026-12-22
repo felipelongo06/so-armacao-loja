@@ -21,7 +21,7 @@ const PUPILA_Y = (v(159).y + v(145).y) / 2;        // altura do centro dos olhos
 const FRENTE_Z = 5.9;                               // frente da armação na ponte do nariz
 const CURVA = 0.02;                                 // curvatura da frente: z = -CURVA·x²
 const ESPESSURA = 0.38;                             // acetato ~4 mm
-const ORELHA = new THREE.Vector3(7.95, 2.0, -3.1);  // apoio da haste, acima da orelha
+const ORELHA = new THREE.Vector3(7.9, 1.6, -4.6);   // apoio da haste, em cima da orelha
 
 function texturaDe(canvas) {
   const t = new THREE.CanvasTexture(canvas);
@@ -51,7 +51,8 @@ export function criarCena() {
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  // Sem tone mapping: a foto do produto já vem com as cores certas; o 3D não pode lavá-las.
+  renderer.toneMapping = THREE.NoToneMapping;
   renderer.toneMappingExposure = 1;
 
   const cena = new THREE.Scene();
@@ -78,7 +79,7 @@ export function criarCena() {
   cranio.scale.set(7.4, 9.5, 8); cranio.position.set(0, 1.5, -3.5);
   const orelhas = [-1, 1].map((lado) => {
     const o = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), oculto);
-    o.scale.set(0.8, 2.7, 1.5); o.position.set(lado * 8.5, 0.6, -3.9);
+    o.scale.set(1.0, 3.0, 1.9); o.position.set(lado * 8.6, 0.2, -5.4);
     return o;
   });
   for (const m of [malha, cranio, ...orelhas]) { m.renderOrder = -1; rosto.add(m); }
@@ -87,13 +88,14 @@ export function criarCena() {
   const ancora = new THREE.Group();
   ancora.position.set(0, PUPILA_Y, FRENTE_Z);
   rosto.add(ancora);
-  let oculos = null, hastes = [], dadosHaste = null;
+  let oculos = null, hastes = [], dadosHaste = null, paredes = [];
+  const tom = new THREE.Color(1, 1, 1);   // luz do ambiente aplicada às cores da foto
 
   function limpar() {
     if (!oculos) return;
     oculos.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) { for (const k of ['map', 'alphaMap']) if (o.material[k]) o.material[k].dispose(); o.material.dispose(); } });
     ancora.remove(oculos);
-    oculos = null; hastes = [];
+    oculos = null; hastes = []; paredes = [];
   }
 
   /** arm: saída de prepararArmacao; larguraMm: frente inteira; hasteMm: comprimento da haste. */
@@ -115,19 +117,32 @@ export function criarCena() {
     for (let i = 0; i < ad.data.length; i += 4) {
       const a = ad.data[i + 3];
       if (a > 200) { sr += ad.data[i]; sg += ad.data[i + 1]; sb += ad.data[i + 2]; sn++; }
-      ad.data[i] = ad.data[i + 1] = ad.data[i + 2] = a; ad.data[i + 3] = 255;
+      // Paredes só onde a armação é sólida (cristal fica sem parede: é transparente).
+      ad.data[i] = ad.data[i + 1] = ad.data[i + 2] = a > 215 ? 255 : 0; ad.data[i + 3] = 255;
     }
     ax.putImageData(ad, 0, 0);
     const mapaAlfa = new THREE.CanvasTexture(alfa);
-    const corParede = new THREE.Color().setRGB(sr / sn / 255, sg / sn / 255, sb / sn / 255, THREE.SRGBColorSpace).multiplyScalar(0.8);
+    const corParede = sn ? new THREE.Color().setRGB(sr / sn / 255, sg / sn / 255, sb / sn / 255, THREE.SRGBColorSpace).multiplyScalar(0.7) : new THREE.Color(0.2, 0.2, 0.2);
 
-    const camadas = 14;
-    for (let i = 0; i < camadas; i++) {
-      const frente = i === 0;
-      const mat = frente
-        ? new THREE.MeshPhysicalMaterial({ map: mapa, alphaTest: 0.6, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide })
-        : new THREE.MeshStandardMaterial({ alphaMap: mapaAlfa, alphaTest: 0.6, roughness: 0.4, color: corParede, side: THREE.DoubleSide });
-      const m = new THREE.Mesh(planoCurvo(W, H, -ESPESSURA * (i / (camadas - 1))), mat);
+    // Frente: a cor exata da foto (sem reiluminar), com a transparência medida no recorte.
+    const frente = new THREE.Mesh(planoCurvo(W, H, 0), new THREE.MeshBasicMaterial({ map: mapa, color: tom, transparent: true, side: THREE.DoubleSide, depthWrite: true }));
+    frente.position.y = yc; frente.renderOrder = 1;
+    oculos.add(frente);
+    // Brilho do verniz por cima da frente: só reflexo, somado.
+    const verniz = new THREE.Mesh(planoCurvo(W, H, 0.01), new THREE.MeshPhysicalMaterial({
+      color: 0x000000, roughness: 0.18, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.7, alphaMap: mapaAlfa,
+      transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+      blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      depthWrite: false, side: THREE.FrontSide,
+    }));
+    verniz.position.y = yc; verniz.renderOrder = 3;
+    oculos.add(verniz);
+    // Espessura: camadas sólidas atrás da frente.
+    const matParede = new THREE.MeshLambertMaterial({ alphaMap: mapaAlfa, alphaTest: 0.5, color: corParede, side: THREE.DoubleSide });
+    paredes.push(matParede);
+    const camadas = 12;
+    for (let i = 1; i < camadas; i++) {
+      const m = new THREE.Mesh(planoCurvo(W, H, -ESPESSURA * (i / (camadas - 1))), matParede);
       m.position.y = yc;
       oculos.add(m);
     }
@@ -159,7 +174,7 @@ export function criarCena() {
     corte.getContext('2d').drawImage(arm.imagem, 0, arm.imagem.height * arm.hasteY, arm.imagem.width * 0.05, arm.imagem.height * 0.08, 0, 0, 64, 8);
     const mapaHaste = texturaDe(corte);
     mapaHaste.wrapS = THREE.RepeatWrapping; mapaHaste.repeat.set(4, 1);
-    const matHaste = new THREE.MeshPhysicalMaterial({ map: mapaHaste, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1 });
+    const matHaste = new THREE.MeshPhysicalMaterial({ map: mapaHaste, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.1, envMapIntensity: 0.5 });
     const yDob = yc + H / 2 - arm.hasteY * H;
     for (const lado of [-1, 1]) {
       const g1 = new THREE.BoxGeometry(0.26, 0.5, 1); g1.translate(0, 0, -0.5);
@@ -198,8 +213,9 @@ export function criarCena() {
     const cor = new THREE.Color(r / 255, g / 255, b / 255);
     const m = Math.max(cor.r, cor.g, cor.b, 1e-3);
     cor.multiplyScalar(1 / m).lerp(new THREE.Color(1, 1, 1), 0.55);
-    ceu.color.copy(cor); sol.color.copy(cor);
-    renderer.toneMappingExposure = Math.min(1.25, Math.max(0.45, lum / 0.5));
+    const brilho = Math.min(1.05, Math.max(0.5, 0.45 + lum));
+    ceu.color.copy(cor).multiplyScalar(brilho); sol.color.copy(cor).multiplyScalar(brilho);
+    tom.copy(cor).multiplyScalar(brilho);
   }
 
   /** matriz: 16 números (coluna maior) da MediaPipe; escala: rosto canônico / rosto da pessoa. */

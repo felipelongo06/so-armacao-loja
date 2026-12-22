@@ -212,6 +212,49 @@ async function prepararArmacao(url, sol) {
       }
     }
 
+    // 1c) Óculos de sol: o degradê clareia até quase branco embaixo. Dentro do contorno de cada
+    //     lente nada é fundo; a opacidade vem da cor (vai sumindo suave, como a lente real).
+    const lenteSol = new Uint8Array(n);
+    if (sol) {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const cc = c.getContext('2d'); cc.fillStyle = '#fff';
+      for (const [a, b] of [[0, W >> 1], [W >> 1, W]]) {
+        const pts = [];
+        for (let y = 0; y < H; y++) {
+          let e = -1, f = -1;
+          for (let x = a; x < b; x++) if (!fora[y * W + x]) { if (e < 0) e = x; f = x; }
+          if (e >= 0 && f - e > 2) pts.push([e, y], [f + 1, y + 1]);
+        }
+        if (pts.length < 6) continue;
+        const h = casco(pts);
+        cc.beginPath(); h.forEach(([x, y], i) => (i ? cc.lineTo(x, y) : cc.moveTo(x, y))); cc.closePath(); cc.fill();
+      }
+      const d = cc.getImageData(0, 0, W, H).data;
+      for (let i = 0; i < n; i++) if (d[i * 4 + 3] > 127) { fora[i] = 0; lenteSol[i] = 1; }
+      // Hastes pretas vistas através da lente: troca pela cor da lente naquela altura (o degradê
+      // é vertical). A mediana de cada linha vem dos pixels de lente (cinza, nem preto nem branco).
+      const margem = Math.round(W * 0.05);
+      for (const [a, b] of [[margem, (W >> 1) - 4], [(W >> 1) + 4, W - margem]]) {
+        for (let y = 0; y < H; y++) {
+          const amostras = [];
+          for (let x = a; x < b; x++) {
+            const i = y * W + x; if (!lenteSol[i]) continue;
+            const r = px[i * 4], g = px[i * 4 + 1], bb = px[i * 4 + 2], mn = Math.min(r, g, bb), mx = Math.max(r, g, bb);
+            if (mx - mn <= 30) amostras.push(i);
+          }
+          if (amostras.length < 8) continue;
+          amostras.sort((i, j) => px[i * 4] - px[j * 4]);
+          // Mediana da linha = cor da lente nessa altura (as hastes ocupam a minoria dos pixels).
+          const ref = amostras[amostras.length >> 1], refMn = Math.min(px[ref * 4], px[ref * 4 + 1], px[ref * 4 + 2]);
+          for (let x = a; x < b; x++) {
+            const i = y * W + x; if (!lenteSol[i]) continue;
+            const r = px[i * 4], g = px[i * 4 + 1], bb = px[i * 4 + 2], mn = Math.min(r, g, bb), mx = Math.max(r, g, bb);
+            if (mn < refMn - 40 && mx - mn <= 40) for (let c = 0; c < 3; c++) px[i * 4 + c] = px[ref * 4 + c];
+          }
+        }
+      }
+    }
+
     // 2) Lentes transparentes: áreas claras cercadas pela armação. O "fechamento" engole
     //    o que aparece através da lente (hastes, texto "100% nylon").
     let buraco = new Uint8Array(n);
@@ -229,7 +272,7 @@ async function prepararArmacao(url, sol) {
           if (buraco[i] || fora[i]) continue;
           if (!(buraco[i - 1] || buraco[i + 1] || buraco[i - W] || buraco[i + W])) continue;
           const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], mn = Math.min(r, g, b), mx = Math.max(r, g, b);
-          if (mn >= 150 && mx - mn <= 40) novo[i] = 1;
+          if (mn >= 150 && mx - mn <= 14) novo[i] = 1;
         }
         buraco = novo;
       }
@@ -241,7 +284,38 @@ async function prepararArmacao(url, sol) {
 
     // 3) Alfa com borda suave (desfoque 3×3 da máscara) e recorte justo.
     const alfa = new Float32Array(n);
-    for (let i = 0; i < n; i++) alfa[i] = fora[i] || buraco[i] ? 0 : 1;
+    // Opacidade pela distância ao branco do fundo (fundo conhecido): acetato e metal ficam
+    // sólidos; cristal e degradê de lente ficam translúcidos, como são.
+    for (let i = 0; i < n; i++) {
+      if (fora[i] || buraco[i]) { alfa[i] = 0; continue; }
+      const mn = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+      // Lente de sol: deixa passar um pouco de luz (vê-se o olho, escurecido); o resto é sólido.
+      const sat = Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) - mn;
+      const ganho = lenteSol[i] && sat <= 30 ? 1.15 : 3.2;
+      alfa[i] = Math.min(lenteSol[i] && sat <= 30 ? 0.8 : 1, ((255 - mn) / 255) * ganho);
+    }
+    // Ilhas soltas (texto "100% nylon" na lente, poeira): some tudo que não encosta na armação.
+    {
+      const rot = new Int32Array(n).fill(-1), tamanhos = [], somas = [], larguras = [];
+      for (let i0 = 0; i0 < n; i0++) {
+        if (alfa[i0] < 0.04 || rot[i0] >= 0) continue;
+        const id = tamanhos.length; let qt = 0, soma = 0, xa = W, xb = 0;
+        ini = 0; fimF = 0; fila[fimF++] = i0; rot[i0] = id;
+        while (ini < fimF) {
+          const i = fila[ini++], x = i % W, y = (i / W) | 0; qt++; soma += alfa[i]; if (x < xa) xa = x; if (x > xb) xb = x;
+          for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+            const j = yy * W + xx;
+            if (rot[j] < 0 && alfa[j] >= 0.04) { rot[j] = id; fila[fimF++] = j; }
+          }
+        }
+        tamanhos.push(qt); somas.push(soma); larguras.push(xb - xa + 1);
+      }
+      const maior = Math.max(0, ...tamanhos);
+      // Só ilhas pequenas, escuras e curtas (texto impresso); pedaços de aro (compridos) ficam.
+      for (let i = 0; i < n; i++) { const k = rot[i]; if (k >= 0 && tamanhos[k] < maior * 0.04 && somas[k] / tamanhos[k] > 0.55 && larguras[k] < W * 0.2) alfa[i] = 0; }
+    }
     const suave = new Float32Array(n);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       let s = 0, c = 0;
@@ -259,7 +333,7 @@ async function prepararArmacao(url, sol) {
         for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.max(0, Math.min(255, (px[i * 4 + c] - 255 * (1 - a)) / a));
       }
       px[i * 4 + 3] = Math.round(a * 255);
-      if (a > 0.35) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (a > 0.12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     }
     if (x1 < 0) throw new Error('recorte');
     cx.putImageData(dados, 0, 0);

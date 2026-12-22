@@ -40,6 +40,14 @@
       "destination": "/api/pagina?r=llms"
     },
     {
+      "source": "/llms-full.txt",
+      "destination": "/api/pagina?r=llms-full"
+    },
+    {
+      "source": "/feeds/google.xml",
+      "destination": "/api/pagina?r=feed-google"
+    },
+    {
       "source": "/modelos",
       "destination": "/api/pagina?r=modelos"
     },

@@ -106,6 +106,17 @@
     Hexagonal: ['redondo', 'oval', 'coração'],
     Oval: ['quadrado', 'coração', 'oval']
   };
+  // Dados ópticos que saem só das medidas cadastradas (nada estimado além da conta):
+  // notação de caixa (sistema boxing, ISO 8624) como vem gravada na haste, e a distância
+  // entre os centros das lentes (DBC = lente + ponte), que a ótica compara com a DP do cliente.
+  // Descentração por lado = (DBC − DP) / 2; até ~3 mm por lado costuma ser tranquilo mesmo em
+  // grau alto, então a faixa de referência vai de DBC − 6 até DBC.
+  function opticaDe(med) {
+    med = med || {};
+    if (!med.lente || !med.ponte) return null;
+    var dbc = med.lente + med.ponte;
+    return { caixa: med.lente + '□' + med.ponte + (med.haste ? ' ' + med.haste : ''), dbc: dbc, dpMin: dbc - 6, dpMax: dbc };
+  }
   function lista(xs) { return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' e ' + xs[xs.length - 1]; }
 
   // Ficha rápida + perguntas do modelo. p = produto do catálogo, v = cor escolhida.
@@ -120,6 +131,12 @@
     var fatos = [];
     if (tam) fatos.push(['Tamanho', tam.sigla + ' (' + tam.nome + '), ' + tam.frontal + ' mm de frente' + (tam.estimado ? ' (estimado)' : '')]);
     if (rostos.length) fatos.push(['Combina com rosto', lista(rostos)]);
+    var opt = opticaDe(med);
+    if (opt) {
+      fatos.push(['Medida na haste (sistema boxing)', opt.caixa]);
+      fatos.push(['Distância entre centros (DBC)', opt.dbc + ' mm (lente + ponte)']);
+      if (!sol) fatos.push(['DP de referência', opt.dpMin + ' a ' + opt.dpMax + ' mm (até 3 mm de descentração por lado)']);
+    }
     fatos.push(['Vem com', sol ? 'Lentes de sol, sem grau' : 'Só a armação, sem lentes de grau']);
     var medidasTxt = med.lente ? 'lente de ' + med.lente + ' mm, ponte de ' + med.ponte + ' mm e haste de ' + med.haste + ' mm' + (med.frontal ? ', com ' + med.frontal + ' mm de largura frontal' : '') : '';
     var faq = [
@@ -131,6 +148,10 @@
         : 'As medidas desse modelo ainda não estão cadastradas. Escreva para ' + EMAIL + ' que a gente mede e responde.'],
     ];
     if (rostos.length) faq.push(['Para qual formato de rosto ' + art + ' ' + nome + ' é ' + indicado + '?', 'Por ser ' + String(p.formato).toLowerCase() + ', costuma combinar com rosto ' + lista(rostos) + '. A regra geral é o contraste entre o formato da armação e o do rosto. [Veja o guia de armação por formato de rosto](/guia/armacao-para-cada-tipo-de-rosto).']);
+    if (opt && !sol) faq.push(['Qual distância pupilar (DP) combina com ' + art + ' ' + nome + '?',
+      'A distância entre os centros das lentes desta armação (DBC) é de ' + opt.dbc + ' mm: ' + med.lente + ' mm de lente mais ' + med.ponte + ' mm de ponte. A ótica centraliza cada lente na sua pupila; quando a sua DP é menor que a DBC, ela desloca o centro óptico para dentro (descentração), metade da diferença de cada lado. Como referência, com DP entre ' + opt.dpMin + ' e ' + opt.dpMax + ' mm a descentração fica em até 3 mm por lado. Isso pesa mais em grau alto: na miopia, descentrar muito deixa a borda externa da lente mais grossa; na hipermetropia, pede uma lente de diâmetro maior. A DP costuma vir na receita ou é medida na ótica.']);
+    if (opt) faq.push(['O que significa ' + opt.caixa + ' ' + (sol ? 'nesse óculos' : 'nessa armação') + '?',
+      'É a medida no sistema boxing (norma ISO 8624), o padrão gravado na parte de dentro da haste: ' + med.lente + ' mm de largura da lente, ' + med.ponte + ' mm de ponte' + (med.haste ? ' e ' + med.haste + ' mm de haste' : '') + '. Para comparar com o óculos que você já usa, confira os mesmos três números na haste dele. [Entenda os números da haste](/guia/numeros-na-haste-do-oculos).']);
     faq.push(['Posso trocar se não servir?', 'Sim. Você tem até 7 dias úteis depois de receber para trocar por outro modelo ou devolver o dinheiro, sem custo, desde que a armação esteja sem uso e sem lentes instaladas.']);
     return { fatos: fatos, faq: faq };
   }
@@ -317,7 +338,7 @@
   raiz.SA_CONTEUDO = {
     tituloProduto: tituloProduto, h1Produto: h1Produto, descricaoReserva: descricaoReserva,
     email: EMAIL, paginas: PAGINAS, faq: faq,
-    esc: esc, txt: txt, semLinks: semLinks, tamanhoDe: tamanhoDe, fichaModelo: fichaModelo, fichaHtml: fichaHtml, faqModeloHtml: faqModeloHtml,
+    esc: esc, txt: txt, semLinks: semLinks, tamanhoDe: tamanhoDe, opticaDe: opticaDe, fichaModelo: fichaModelo, fichaHtml: fichaHtml, faqModeloHtml: faqModeloHtml,
     categorias: CATEGORIAS, naCategoria: naCategoria, categoriaTopoHtml: categoriaTopoHtml,
     guias: GUIAS, guiaHtml: guiaHtml, guiasIndiceHtml: guiasIndiceHtml
   };

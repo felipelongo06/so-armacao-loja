@@ -268,6 +268,7 @@ function paginaProduto(cat, codigo, cor) {
   const ENVIO = envio(cat);
   const propriedades = linhasMedidas.filter(([k]) => /lente|ponte|haste|frontal/i.test(k))
     .map(([k, val]) => ({ '@type': 'PropertyValue', name: k, value: parseFloat(val), unitCode: 'MMT' }));
+  propriedades.push(...propriedadesTecnicas(p, desc, sol));
   const variante = (x) => ({
     '@type': 'Product',
     name: `${p.nome}${x.cor ? ' ' + x.cor : ''}`,
@@ -303,6 +304,7 @@ function paginaProduto(cat, codigo, cor) {
       ...(p.material ? { material: p.material } : {}),
       ...(p.peso_gramas ? { weight: { '@type': 'QuantitativeValue', value: p.peso_gramas, unitCode: 'GRM' } } : {}),
       ...(propriedades.length ? { additionalProperty: propriedades } : {}),
+      ...(GENERO_SCHEMA[p.genero] ? { audience: { '@type': 'PeopleAudience', suggestedGender: GENERO_SCHEMA[p.genero] } } : {}),
       ...(nota ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: Number(nota.media).toFixed(1), reviewCount: nota.total, bestRating: 5, worstRating: 1 } } : {}),
       variesBy: 'https://schema.org/color',
       hasVariant: vs.map(variante),
@@ -316,6 +318,138 @@ function paginaProduto(cat, codigo, cor) {
     descricao: resumo(desc),
     caminho: url, imagem: imagens[0], ogType: 'product', ld, corpo,
   };
+}
+
+// Dados técnicos que saem das medidas cadastradas e do próprio texto do produto
+// (nada inventado): notação boxing, DBC, faixa de DP e proteção UV quando a descrição diz.
+const GENERO_SCHEMA = { Feminino: 'female', Masculino: 'male', Unissex: 'unisex' };
+const temUv400 = (desc) => /\bUV\s?-?400\b/i.test(desc || '');
+function propriedadesTecnicas(p, desc, sol) {
+  const opt = C.opticaDe(p.medidas);
+  const out = [];
+  if (opt) {
+    out.push({ '@type': 'PropertyValue', name: 'Medida no sistema boxing (ISO 8624)', value: opt.caixa });
+    out.push({ '@type': 'PropertyValue', name: 'Distância entre centros (DBC)', value: opt.dbc, unitCode: 'MMT' });
+    if (!sol) out.push({ '@type': 'PropertyValue', name: 'Distância pupilar (DP) de referência', minValue: opt.dpMin, maxValue: opt.dpMax, unitCode: 'MMT' });
+  }
+  if (sol && temUv400(desc)) out.push({ '@type': 'PropertyValue', name: 'Proteção UV', value: 'UV400' });
+  return out;
+}
+
+// /llms-full.txt: o catálogo inteiro em Markdown, com a ficha técnica de cada modelo
+// (o /llms.txt fica curto, como o padrão pede, e aponta pra cá).
+function llmsFullTxt(cat) {
+  const l2 = pctLoja(cat);
+  const produtos = (cat.produtos || []).filter((p) => p.estoque_total > 0);
+  const bloco = (p) => {
+    const vs = variacoesOrdenadas(p).filter(vende);
+    const v = vs[0] || {};
+    const sol = (v.tipo || p.tipo) === 'sol';
+    const med = p.medidas || {};
+    const tam = C.tamanhoDe(med);
+    const opt = C.opticaDe(med);
+    const desc = limparDescricao(p.descricao) || C.descricaoReserva(p, v);
+    const ficha = C.fichaModelo(p, v);
+    const linhas = [
+      `### ${p.nome} (${p.codigo})`,
+      '',
+      `${SITE}${urlProduto(p)}`,
+      '',
+      `- Tipo: ${sol ? 'óculos de sol (lentes solares, sem grau)' : 'armação para óculos de grau, vendida sem lentes'}`,
+      p.formato && `- Formato: ${p.formato}`,
+      p.genero && `- Gênero: ${p.genero}`,
+      p.material && `- Material/acabamento (cadastro): ${p.material}`,
+      med.lente && `- Medidas: lente ${med.lente} mm, ponte ${med.ponte} mm${med.haste ? `, haste ${med.haste} mm` : ''}${med.frontal ? `, largura frontal ${med.frontal} mm` : ''}`,
+      !med.lente && '- Medidas: ainda não cadastradas',
+      opt && `- Sistema boxing (ISO 8624): ${opt.caixa}; distância entre centros (DBC) ${opt.dbc} mm`,
+      opt && !sol && `- DP de referência: ${opt.dpMin} a ${opt.dpMax} mm (até 3 mm de descentração por lado)`,
+      tam && `- Tamanho: ${tam.sigla} (${tam.nome}), ${tam.frontal} mm de frente${tam.estimado ? ' (estimado: 2 × lente + ponte)' : ''}`,
+      p.peso_gramas && `- Peso: ${p.peso_gramas} g`,
+      sol && temUv400(desc) && '- Proteção UV: UV400',
+      `- Preço: ${fmt(v.preco || p.preco)} no Pix${v.preco_de > v.preco ? ` (de ${fmt(v.preco_de)}; ${l2}% OFF da loja)` : ''}, ou no cartão em até 6x`,
+      vs.length && `- Cores em estoque: ${vs.map((x) => x.cor).join('; ')}`,
+      '',
+      desc,
+      '',
+      ...ficha.faq.map(([q, r]) => `**${q}** ${C.semLinks(r)}`),
+      '',
+    ];
+    return linhas.filter((x) => x !== false && x != null && x !== 0 && x !== '0').join('\n');
+  };
+  return [
+    '# Só Armação: catálogo técnico completo',
+    '',
+    `> Ficha técnica de todos os modelos em estoque (${produtos.length}), gerada do catálogo ao vivo. Versão curta: ${SITE}/llms.txt`,
+    '',
+    '## Como ler as medidas',
+    '',
+    '- Medidas no sistema boxing (ISO 8624), o padrão gravado na haste: largura da lente □ ponte, seguida do comprimento da haste. Ex.: 53□18 145.',
+    '- DBC (distância entre centros) = largura da lente + ponte. A ótica compara a DBC com a distância pupilar (DP) do cliente: a diferença, dividida por dois, é a descentração de cada lente. Até cerca de 3 mm por lado costuma ser tranquilo mesmo em grau alto.',
+    '- Tamanho pela largura frontal: P até 120 mm, M de 121 a 128 mm, G a partir de 129 mm.',
+    '- Armações de grau vêm sem lentes: o cliente leva à ótica da preferência dele, com a receita, para colocar as lentes. A loja não vende lentes de grau nem faz exame de vista.',
+    `- Preços já com ${l2}% de desconto da loja; frete por região, prazo de até 3 dias úteis na Grande SP e até 5 no resto do Brasil; troca grátis em até 7 dias úteis.`,
+    '',
+    '## Modelos',
+    '',
+    ...produtos.map(bloco),
+  ].join('\n');
+}
+
+// /feeds/google.xml: feed de produtos no padrão do Google Merchant Center (RSS 2.0 + g:).
+// Uma linha por cor em estoque, agrupada pelo modelo (item_group_id). O mesmo arquivo serve
+// de base pro feed do ChatGPT quando a OpenAI abrir o Brasil (hoje só EUA, Canadá e México).
+const xml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+function feedGoogle(cat) {
+  const regioes = (cat?.regras?.frete_regioes || []).filter((z) => z?.ufs?.length && Number(z.centavos) > 0);
+  const itens = [];
+  for (const p of cat.produtos || []) {
+    const med = p.medidas || {};
+    const opt = C.opticaDe(med);
+    for (const v of variacoesOrdenadas(p).filter(vende)) {
+      const sol = (v.tipo || p.tipo) === 'sol';
+      const desc = limparDescricao(p.descricao) || C.descricaoReserva(p, v);
+      const imgs = [...new Set([v.imagem, ...(v.imagens || [])].filter(Boolean))].map(foto);
+      const detalhes = [
+        med.lente && ['Medidas', 'Largura da lente', `${med.lente} mm`],
+        med.ponte && ['Medidas', 'Ponte', `${med.ponte} mm`],
+        med.haste && ['Medidas', 'Haste', `${med.haste} mm`],
+        med.frontal && ['Medidas', 'Largura frontal', `${med.frontal} mm`],
+        opt && ['Medidas', 'Sistema boxing (ISO 8624)', opt.caixa],
+        opt && ['Medidas', 'Distância entre centros (DBC)', `${opt.dbc} mm`],
+        p.peso_gramas && ['Geral', 'Peso', `${p.peso_gramas} g`],
+        p.formato && ['Geral', 'Formato', p.formato],
+        sol && temUv400(desc) && ['Lentes', 'Proteção UV', 'UV400'],
+        ['Geral', 'Vem com', sol ? 'Lentes de sol, sem grau' : 'Só a armação, sem lentes de grau'],
+      ].filter(Boolean);
+      itens.push([
+        '<item>',
+        `<g:id>${xml(v.sku)}</g:id>`,
+        `<g:item_group_id>${xml(p.codigo)}</g:item_group_id>`,
+        `<g:title>${xml(`${p.nome}${v.cor ? ' ' + v.cor : ''}`.slice(0, 150))}</g:title>`,
+        `<g:description>${xml(desc.slice(0, 5000))}</g:description>`,
+        `<g:link>${xml(SITE + (v.url || urlProduto(p)))}</g:link>`,
+        imgs[0] ? `<g:image_link>${xml(imgs[0])}</g:image_link>` : '',
+        ...imgs.slice(1, 10).map((u) => `<g:additional_image_link>${xml(u)}</g:additional_image_link>`),
+        '<g:availability>in_stock</g:availability>',
+        '<g:condition>new</g:condition>',
+        `<g:price>${Number(v.preco_de > v.preco ? v.preco_de : v.preco).toFixed(2)} BRL</g:price>`,
+        v.preco_de > v.preco ? `<g:sale_price>${Number(v.preco).toFixed(2)} BRL</g:sale_price>` : '',
+        `<g:brand>${xml(p.marca || 'Só Armação')}</g:brand>`,
+        `<g:mpn>${xml(v.sku)}</g:mpn>`,
+        '<g:identifier_exists>no</g:identifier_exists>',
+        `<g:product_type>${xml(['Óculos', sol ? 'Óculos de sol' : 'Armações de grau', p.formato].filter(Boolean).join(' > '))}</g:product_type>`,
+        v.cor ? `<g:color>${xml(v.cor.slice(0, 100))}</g:color>` : '',
+        GENERO_SCHEMA[p.genero] ? `<g:gender>${GENERO_SCHEMA[p.genero]}</g:gender>` : '',
+        '<g:age_group>adult</g:age_group>',
+        p.material && p.material !== 'Cristal' ? `<g:material>${xml(p.material)}</g:material>` : '',
+        p.peso_gramas ? `<g:product_weight>${p.peso_gramas} g</g:product_weight>` : '',
+        ...detalhes.map(([sec, nome, val]) => `<g:product_detail><g:section_name>${xml(sec)}</g:section_name><g:attribute_name>${xml(nome)}</g:attribute_name><g:attribute_value>${xml(val)}</g:attribute_value></g:product_detail>`),
+        ...regioes.flatMap((z) => z.ufs.map((uf) => `<g:shipping><g:country>BR</g:country><g:region>${uf}</g:region><g:service>Padrão</g:service><g:price>${(z.centavos / 100).toFixed(2)} BRL</g:price><g:min_handling_time>0</g:min_handling_time><g:max_handling_time>1</g:max_handling_time><g:min_transit_time>1</g:min_transit_time><g:max_transit_time>4</g:max_transit_time></g:shipping>`)),
+        '</item>',
+      ].filter(Boolean).join(''));
+    }
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>Só Armação</title><link>${SITE}/</link><description>Armações de óculos de grau e óculos de sol</description>\n${itens.join('\n')}\n</channel></rss>\n`;
 }
 
 // --- kits prontos (/kits/:kit/:slug): lista em cat.regras.kit.fixos, foto em /kit-fotos/ ---
@@ -508,6 +642,7 @@ function llmsTxt(cat) {
     '',
     '## Opcional',
     '',
+    `- [Catálogo técnico completo](${SITE}/llms-full.txt): ficha de cada modelo com medidas no sistema boxing, DBC, DP de referência, cores e perguntas frequentes`,
     `- [Política de privacidade](${SITE}/privacidade)`,
     `- [Sitemap](${SITE}/sitemap.xml)`,
     '',
@@ -572,6 +707,8 @@ export async function GET(request) {
     }
     const cat = await catalogo();
     if (r === 'llms') return resposta(llmsTxt(cat), 200, 'text/plain; charset=utf-8');
+    if (r === 'llms-full') return resposta(llmsFullTxt(cat), 200, 'text/markdown; charset=utf-8');
+    if (r === 'feed-google') return resposta(feedGoogle(cat), 200, 'application/xml; charset=utf-8');
     if (r === 'produto') {
       let destino = enderecoOficial(cat, q.get('codigo'), q.get('cor'), q.get('barra') === '1');
       // Código antigo do fornecedor (antes dos códigos próprios SA…): o backend diz o novo.
@@ -592,7 +729,7 @@ export async function GET(request) {
     return resposta(montar(pg), pg.status);
   } catch (e) {
     console.error('[pagina] erro, devolvendo a SPA pura:', r, e.message);
-    if (r === 'llms') return new Response('Indisponível no momento.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' } });
+    if (r === 'llms' || r === 'llms-full' || r === 'feed-google') return new Response('Indisponível no momento.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '60' } });
     return new Response(base(), { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
   }
 }

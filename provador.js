@@ -346,8 +346,9 @@ async function prepararArmacao(url, sol, metal) {
       if (fora[i] || buraco[i]) { alfa[i] = 0; continue; }
       const mn = Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
       // Lente de sol: deixa passar um pouco de luz (vê-se o olho, escurecido); o resto é sólido.
-      const ganho = lenteSol[i] ? 1.15 : 3.2;
-      alfa[i] = Math.min(lenteSol[i] ? 0.8 : 1, ((255 - mn) / 255) * ganho);
+      // Lente de sol: na vida real os olhos aparecem através dela (categoria 2–3).
+      const ganho = lenteSol[i] ? 1.0 : 3.2;
+      alfa[i] = Math.min(lenteSol[i] ? 0.7 : 1, ((255 - mn) / 255) * ganho);
     }
     // Ilhas soltas (texto "100% nylon" na lente, poeira): some tudo que não encosta na armação.
     {

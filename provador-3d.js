@@ -7,7 +7,7 @@
  * tudo o que é posicionado no rosto canônico cai certinho no rosto do vídeo.
  *
  * A armação é montada a partir da foto frontal do produto: frente em camadas (espessura real
- * de acetato), curvatura da frente, hastes até as orelhas, brilho de verniz e reflexo nas lentes.
+ * de acetato), curvatura da frente, inclinação pantoscópica, hastes até as orelhas e reflexo nas lentes.
  * Uma "cabeça invisível" (malha do rosto + crânio + orelhas, só profundidade) esconde o que
  * passaria por trás da cabeça. Sombra suave da armação na pele.
  */
@@ -18,6 +18,7 @@ import { VERTICES, FACES } from '/vendor/mediapipe-1.3.0/rosto-canonico.js';
 export const CANTOS_CANON_MM = 88.92;            // canto externo a canto externo, rosto canônico
 const v = (i) => new THREE.Vector3(VERTICES[i * 3], VERTICES[i * 3 + 1], VERTICES[i * 3 + 2]);
 const PUPILA_Y = (v(159).y + v(145).y) / 2;        // altura do centro dos olhos
+const OLHOS_Z = (v(33).z + v(263).z) / 2;          // profundidade dos cantos dos olhos
 const FRENTE_Z = 5.9;                               // frente da armação na ponte do nariz
 const CURVA = 0.02;                                 // curvatura da frente: z = -CURVA·x²
 const ESPESSURA = 0.38;                             // acetato ~4 mm
@@ -86,7 +87,8 @@ export function criarCena() {
 
   // Âncora da armação: ponte do nariz. A escala dela é a da pessoa (tamanho real).
   const ancora = new THREE.Group();
-  ancora.position.set(0, PUPILA_Y, FRENTE_Z);
+  ancora.position.set(0, PUPILA_Y - 0.5, FRENTE_Z);
+  ancora.rotation.x = 0.14;   // inclinação pantoscópica (~8°): a base da armação fica mais perto do rosto
   rosto.add(ancora);
   let oculos = null, hastes = [], dadosHaste = null, paredes = [];
   const tom = new THREE.Color(1, 1, 1);   // luz do ambiente aplicada às cores da foto
@@ -105,7 +107,10 @@ export function criarCena() {
     const W = larguraMm / 10, H = W * arm.proporcao;
     // A pupila fica ~1 mm acima do centro da lente.
     const yc = -0.1 - H / 2 + arm.olhoY * H;
+    // Pré-multiplicada: sem isso o branco dos pixels transparentes vaza nas miniaturas (mipmaps)
+    // e a armação preta fica cinza quando aparece pequena na tela.
     const mapa = texturaDe(arm.imagem);
+    mapa.premultiplyAlpha = true;
 
     // Paredes (espessura): cor sólida média da armação, recortada pelo mesmo contorno.
     const alfa = document.createElement('canvas');
@@ -122,21 +127,13 @@ export function criarCena() {
     }
     ax.putImageData(ad, 0, 0);
     const mapaAlfa = new THREE.CanvasTexture(alfa);
-    const corParede = sn ? new THREE.Color().setRGB(sr / sn / 255, sg / sn / 255, sb / sn / 255, THREE.SRGBColorSpace).multiplyScalar(0.7) : new THREE.Color(0.2, 0.2, 0.2);
+    const corParede = sn ? new THREE.Color().setRGB(sr / sn / 255, sg / sn / 255, sb / sn / 255, THREE.SRGBColorSpace).multiplyScalar(0.45) : new THREE.Color(0.1, 0.1, 0.1);
 
     // Frente: a cor exata da foto (sem reiluminar), com a transparência medida no recorte.
-    const frente = new THREE.Mesh(planoCurvo(W, H, 0), new THREE.MeshBasicMaterial({ map: mapa, color: tom, transparent: true, side: THREE.DoubleSide, depthWrite: true }));
+    const frente = new THREE.Mesh(planoCurvo(W, H, 0), new THREE.MeshBasicMaterial({ map: mapa, color: tom, transparent: true, premultipliedAlpha: true, side: THREE.DoubleSide, depthWrite: true }));
     frente.position.y = yc; frente.renderOrder = 1;
     oculos.add(frente);
-    // Brilho do verniz por cima da frente: só reflexo, somado.
-    const verniz = new THREE.Mesh(planoCurvo(W, H, 0.01), new THREE.MeshPhysicalMaterial({
-      color: 0x000000, roughness: 0.18, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.7, alphaMap: mapaAlfa,
-      transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
-      blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      depthWrite: false, side: THREE.FrontSide,
-    }));
-    verniz.position.y = yc; verniz.renderOrder = 3;
-    oculos.add(verniz);
+    // Sem camada de verniz: o brilho de estúdio já está na foto; reflexo extra deixava o preto cinza.
     // Espessura: camadas sólidas atrás da frente.
     const matParede = new THREE.MeshLambertMaterial({ alphaMap: mapaAlfa, alphaTest: 0.5, color: corParede, side: THREE.DoubleSide });
     paredes.push(matParede);
@@ -149,7 +146,7 @@ export function criarCena() {
 
     if (arm.lentes) {
       const lente = new THREE.Mesh(planoCurvo(W, H, -ESPESSURA * 0.5), new THREE.MeshPhysicalMaterial({
-        color: 0x000000, roughness: 0.04, metalness: 0, envMapIntensity: 1.1, alphaMap: texturaDe(arm.lentes),
+        color: 0x000000, roughness: 0.04, metalness: 0, envMapIntensity: 0.55, alphaMap: texturaDe(arm.lentes),
         // Soma só o reflexo à imagem, sem tocar no alfa (canvas pré-multiplicado: brilho puro).
         transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
         blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
@@ -161,10 +158,10 @@ export function criarCena() {
     }
 
     const s = sombraDe(arm.imagem);
-    const sombra = new THREE.Mesh(planoCurvo(W * s.escala, H * s.escala, -1.25), new THREE.MeshBasicMaterial({
-      map: texturaDe(s.canvas), transparent: true, opacity: 0.32, depthWrite: false, color: 0x000000,
+    const sombra = new THREE.Mesh(planoCurvo(W * s.escala, H * s.escala, -0.7), new THREE.MeshBasicMaterial({
+      map: texturaDe(s.canvas), transparent: true, opacity: 0.18, depthWrite: false, color: 0x000000,
     }));
-    sombra.position.y = yc - 0.3;
+    sombra.position.y = yc - 0.35;
     sombra.renderOrder = 1;
     oculos.add(sombra);
 
@@ -195,10 +192,11 @@ export function criarCena() {
   }
 
   const tmp = new THREE.Vector3(), frenteZ = new THREE.Vector3(0, 0, -1);
+  const invAncora = ancora.quaternion.clone().invert();
   function ajustarHastes(escala) {
     for (const h of hastes) {
       // Alvo (rosto) para o espaço da armação: desfaz âncora e escala.
-      tmp.set(h.lado * ORELHA.x, ORELHA.y, ORELHA.z).sub(ancora.position).divideScalar(escala);
+      tmp.set(h.lado * ORELHA.x, ORELHA.y, ORELHA.z).sub(ancora.position).applyQuaternion(invAncora).divideScalar(escala);
       const dir = tmp.clone().sub(h.dob);
       const comp = dir.length();
       h.raiz.position.copy(h.dob);
@@ -226,8 +224,14 @@ export function criarCena() {
       rosto.visible = true;
       rosto.matrix.fromArray(matriz);
       rosto.matrixWorldNeedsUpdate = true;
-      ancora.scale.setScalar(escala);
-      ajustarHastes(escala);
+      // Perspectiva: a MediaPipe supõe uma câmera de 63° e põe o rosto perto dela; a frente da
+      // armação (uns 3 cm à frente dos olhos) sairia ampliada além do real — ainda mais em fotos
+      // de longe/teleobjetiva. Desfaz essa ampliação e deixa a de uma selfie a ~45 cm (≈ 6%).
+      const s = Math.hypot(matriz[0], matriz[1], matriz[2]) || 1, Z = Math.abs(matriz[14]) || 50;
+      const dz = (FRENTE_Z - OLHOS_Z) * s * escala;
+      const perto = Math.min(1, Math.max(0.7, (Z - dz) / Z)) * 1.06;
+      ancora.scale.setScalar(escala * perto);
+      ajustarHastes(escala * perto);
     } else rosto.visible = false;
     renderer.render(cena, camera);
     return canvas;

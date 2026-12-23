@@ -1220,7 +1220,7 @@
       botao.disabled = false;
       mod.abrir({
         produto: { nome: p.nome, medidas: p.medidas, material: p.material, variacoes: (p.variacoes || []).map(function (x) { return { sku: x.sku, cor: x.cor, imagem: x.imagem ? foto(x.imagem) : '', preco: x.preco, estoque: x.estoque, tipo: x.tipo }; }) },
-        sku: botao.dataset.sku, fmt: fmt, track: track, devolverFoco: botao,
+        sku: botao.dataset.sku, origem: botao.dataset.origem || '', fmt: fmt, track: track, devolverFoco: botao,
         onComprar: function (sku) { var a = estado.porSku[String(sku).toUpperCase()]; if (a) adicionarAoCarrinho(a.produto, a.variacao, false); }
       });
     }).catch(function () { botao.disabled = false; toast('Não deu para abrir o provador agora. Tente de novo.', 4000); });
@@ -1282,14 +1282,15 @@
             '<span class="parcelas">ou no cartão em até 6x</span>' +
             (!esgotado && elegivelKit(v) ? '<a class="kit-selo" href="/kits" data-link>Entra no <strong>Kit 2 por ' + h(fmt(precoKit())) + '</strong> →</a>' : '') + '</div>' +
         '</div>' +
-        galeriaHtml(fotos, p.nome + (v.cor ? ' ' + v.cor : ''), esgotado ? '<span class="badge esgotado">Esgotado</span>' : (v.estoque <= 5 ? '<span class="badge">' + rotuloEstoque(v.estoque) + '</span>' : '')) +
+        galeriaHtml(fotos, p.nome + (v.cor ? ' ' + v.cor : ''), esgotado ? '<span class="badge esgotado">Esgotado</span>' : (v.estoque <= 5 ? '<span class="badge">' + rotuloEstoque(v.estoque) + '</span>' : ''),
+          provadorLiberado() ? '<button type="button" class="galeria-provar" data-action="provar" data-origem="foto" data-codigo="' + h(p.codigo) + '" data-sku="' + h(v.sku) + '"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="6.5" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 12.5c1.2-.8 2.8-.8 4 0M3 12l1-4M21 12l-1-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Provar no meu rosto</span></button>' : '') +
         '<div class="produto-info">' +
           (variacoes.length > 1 ? '<div class="cores"><span class="rotulo">Cor: ' + h(v.cor) + '</span><div class="opcoes">' + variacoes.map(function (x) {
               return '<a class="cor-opcao' + (x.sku === v.sku ? ' ativo' : '') + (x.estoque > 0 ? '' : ' esgotado') + '" href="' + h(x.url) + '" data-link title="' + h(x.cor) + '">' + (x.imagem ? '<img src="' + h(foto(x.imagem)) + '" alt="">' : '') + '<span>' + h(x.cor) + (x.tipo === 'sol' ? ' <small>(sol)</small>' : '') + '</span></a>';
             }).join('') + '</div></div>' : (v.cor ? '<div class="cores"><span class="rotulo">Cor: ' + h(v.cor) + '</span></div>' : '')) +
+          (provadorLiberado() ? '<button type="button" class="btn-provar" data-action="provar" data-origem="botao" data-codigo="' + h(p.codigo) + '" data-sku="' + h(v.sku) + '"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="6.5" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 12.5c1.2-.8 2.8-.8 4 0M3 12l1-4M21 12l-1-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><strong>Provar no meu rosto <em>Novo</em></strong><small>Pela câmera, em tamanho real. Grátis e sem baixar nada.</small></span><b aria-hidden="true">›</b></button>' : '') +
           (esgotado ? '<p class="estoque-aviso zero">Essa cor está esgotada no momento.</p>' : (v.estoque <= 5 ? '<p class="estoque-aviso">' + rotuloEstoque(v.estoque) + ' em estoque.</p>' : '')) +
           seloLentes(v.tipo === 'sol') +
-          (provadorLiberado() ? '<button type="button" class="btn-provar" data-action="provar" data-codigo="' + h(p.codigo) + '" data-sku="' + h(v.sku) + '"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="6.5" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 12.5c1.2-.8 2.8-.8 4 0M3 12l1-4M21 12l-1-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span><strong>Provar ao vivo</strong><small>Veja no seu rosto, em tamanho real</small></span></button>' : '') +
           (esgotado ? '' : freteProdutoHtml()) +
           '<div class="acoes">' +
             '<button class="btn btn-laranja btn-bloco" data-action="comprar" data-sku="' + h(v.sku) + '"' + (esgotado ? ' disabled' : '') + '>Comprar agora</button>' +
@@ -1326,10 +1327,11 @@
   }
 
   // Carrossel de fotos do produto: trilho com rolagem por toque (scroll-snap), setas e miniaturas.
-  function galeriaHtml(fotos, alt, badge) {
-    if (!fotos.length) return '<div class="galeria"><div class="galeria-principal">' + badge + '<span class="sem-foto">foto em breve</span></div></div>';
+  function galeriaHtml(fotos, alt, badge, extra) {
+    extra = extra || '';
+    if (!fotos.length) return '<div class="galeria"><div class="galeria-principal">' + badge + extra + '<span class="sem-foto">foto em breve</span></div></div>';
     return '<div class="galeria" id="galeria">' +
-      '<div class="galeria-principal">' + badge +
+      '<div class="galeria-principal">' + badge + extra +
         '<div class="galeria-trilho" id="galeria-trilho">' + fotos.map(function (f, i) {
           return '<figure class="galeria-slide" data-i="' + i + '"><img src="' + h(f.src) + '" alt="' + h(alt + ' — ' + f.rotulo.toLowerCase()) + '" width="800" height="800"' + (i ? ' loading="lazy"' : ' fetchpriority="high"') + (f.opcional ? ' data-opcional="1"' : '') + '></figure>';
         }).join('') + '</div>' +

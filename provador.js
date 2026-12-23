@@ -806,7 +806,7 @@ export function abrir(opcoes) {
   aberto = { raiz, fechar };
   atualizarRotulos();
   raiz.querySelector('.provador-fechar').focus();
-  track('provador_aberto', { sku: atual.sku, tamanho_real: !!frontalMm, camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) });
+  track('provador_aberto', { sku: atual.sku, origem: opcoes.origem || '', tamanho_real: !!frontalMm, camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) });
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) iniciarCamera();
   else { mostrarStatus('Este navegador não abre a câmera. Use uma foto sua de frente.'); raiz.classList.add('sem-camera'); }
   return aberto;

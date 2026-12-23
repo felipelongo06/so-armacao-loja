@@ -519,12 +519,13 @@ export function abrir(opcoes) {
   // a abertura visível fica ~0,75 mm por lado dentro do canal onde a lente encaixa.
   const larguraMm = (a) => {
     if (med.frontal && (!caixa || Math.abs(med.frontal - caixa) > 2)) return med.frontal;
-    if (!caixa) return null;
+    // Sem lente/ponte no cadastro: frente típica (sol um pouco maior). O selo diz "Tamanho aproximado".
+    if (!caixa) return atual && atual.tipo === 'sol' ? 142 : 136;
     const estimada = a && a.caixaFrac ? (caixa - 1.5) / a.caixaFrac : a && a.lenteFrac ? (med.lente - 0.75) / a.lenteFrac : caixa * 1.1;
     // Trava física: a frente inteira fica entre 2 e 26 mm além da caixa das lentes.
     return Math.min(caixa + 26, Math.max(caixa + 2, estimada));
   };
-  const frontalMm = caixa || med.frontal || null;
+  const frontalMm = caixa || med.frontal || null; // só a medida do cadastro (tamanho real)
 
   const raiz = document.createElement('div');
   raiz.className = 'provador';
@@ -629,7 +630,7 @@ export function abrir(opcoes) {
     return { matriz, escala: cena.CANTOS / esc.cantosMm };
   }
   function desenharOculos(fw, fh, aj, espelhar) {
-    if (!pose || !arm || !cena || !frontalMm) return;
+    if (!pose || !arm || !cena) return;
     if (montadoPara !== arm) { cena.montar(arm, larguraMm(arm), med.haste); montadoPara = arm; }
     const k = Math.min(1.5, aj.esc);
     const c3 = cena.desenhar(pose.matriz, pose.escala, Math.round(fw * k), Math.round(fh * k));
